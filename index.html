@@ -365,8 +365,8 @@ async function conectarNube() {
     const auth = au.getAuth(app);
     FBA = { entrar: (m, p) => au.signInWithEmailAndPassword(auth, m, p), crear: (m, p) => au.createUserWithEmailAndPassword(auth, m, p), reset: m => au.sendPasswordResetEmail(auth, m), salir: () => au.signOut(auth) };
     const user = await new Promise(res => { let primero = true; au.onAuthStateChanged(auth, u => { if (primero) { primero = false; res(u); } else if (u && !S.user) location.reload(); }); });
-    if (!user) { setEstado('wait', 'Falta iniciar sesión'); pantallaLogin(); return; }
-    S.user = user; quitarLogin();
+    if (!user) { localStorage.removeItem('ag_sesion'); setEstado('wait', 'Falta iniciar sesión'); pantallaLogin(); return; }
+    S.user = user; localStorage.setItem('ag_sesion', '1'); quitarLogin();
     let db;
     try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
     catch (e) { db = fs.getFirestore(app); }
@@ -431,7 +431,11 @@ async function conectarNube() {
       if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); ajPrev = JSON.parse(JSON.stringify(S.aj)); store('ag_aj', S.aj); render(); revisarAvisos(); }
       else if (!s.metadata.fromCache) FB.saveAj(limpiar(S.aj)).catch(() => { });
     }, errorNube);
-  } catch (e) { errorNube(e); }
+  } catch (e) {
+    errorNube(e);
+    // sin internet al abrir: si ya habías entrado antes en este cel, muestra lo guardado; si no, pide sesión
+    if ($('#login')) { if (localStorage.getItem('ag_sesion') === '1') quitarLogin(); else pantallaLogin('Sin conexión: conéctate a internet para entrar'); }
+  }
 }
 function parseConfig(txt) {
   const cfg = {}; const re = /(apiKey|authDomain|projectId|storageBucket|messagingSenderId|appId|measurementId)\s*["']?\s*:\s*["']([^"']+)["']/g;
@@ -735,6 +739,10 @@ function pantallaLogin(msg) {
     <div class="btns"><button class="btn pri" onclick="entrar(false)">Entrar</button><button class="btn" onclick="entrar(true)">Es mi primera vez: crear mi cuenta</button>
     <button class="btn sm" style="width:100%;background:transparent;color:var(--text-secondary)" onclick="olvide()">Olvidé mi contraseña</button></div></div>`;
 }
+function pantallaCarga() {
+  let el = $('#login'); if (!el) { el = document.createElement('div'); el.id = 'login'; el.className = 'login'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="box"><img src="logo-ag.png" alt=""><h2 style="margin:6px 0 2px">Audio Gallardo</h2><p class="muted">Cargando…</p></div>`;
+}
 function quitarLogin() { const el = $('#login'); if (el) el.remove(); }
 const errAuth = e => ({ 'auth/invalid-credential': 'Correo o contraseña incorrectos', 'auth/wrong-password': 'Contraseña incorrecta', 'auth/user-not-found': 'Esa cuenta no existe: toca "crear mi cuenta"', 'auth/email-already-in-use': 'Esa cuenta ya existe: usa "Entrar"', 'auth/weak-password': 'La contraseña debe tener mínimo 6 caracteres', 'auth/invalid-email': 'Ese correo no es válido', 'auth/operation-not-allowed': 'Falta activar "Correo/contraseña" en Firebase', 'auth/admin-restricted-operation': 'Crear cuentas está bloqueado en Firebase', 'auth/too-many-requests': 'Demasiados intentos, espera unos minutos', 'auth/network-request-failed': 'Sin internet' }[e && e.code] || ('Error: ' + ((e && e.message) || e)));
 async function entrar(crear) {
@@ -750,7 +758,7 @@ async function olvide() {
   try { await FBA.reset(mail); $('#lgErr').textContent = 'Te mandé un correo para cambiar tu contraseña'; } catch (e) { $('#lgErr').textContent = errAuth(e); }
 }
 let FBA = null;
-async function cerrarSesion() { if (!confirmar('salir', 'Toca otra vez para cerrar sesión')) return; if (FBA) await FBA.salir(); location.reload(); }
+async function cerrarSesion() { if (!confirmar('salir', 'Toca otra vez para cerrar sesión')) return; if (FBA) await FBA.salir(); ['ag_sesion', 'ag_movs_nube', 'ag_agenda_nube'].forEach(k => localStorage.removeItem(k)); location.reload(); }
 
 /* ================= vistas ================= */
 function render() {
@@ -951,7 +959,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.0 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.1 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -1592,6 +1600,7 @@ document.querySelectorAll('nav [data-tab]').forEach(b => b.onclick = () => { S.t
 $('#addBtn').onclick = menuAgregar;
 $('#nubeBtn').onclick = () => { S.tab = 'ajustes'; render(); };
 const vieneDeLink = leerHash();
+if (S.cloud) pantallaCarga();
 render();
 if (S.cloud) conectarNube();
 if (vieneDeLink) toast('Conectado a la bitácora compartida 🎉');
