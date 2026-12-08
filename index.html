@@ -330,13 +330,15 @@ async function conectarNube() {
       del: id => fs.deleteDoc(fs.doc(col, id)),
       saveAj: aj => fs.setDoc(ajDoc, aj)
     };
-    fs.onSnapshot(col, { includeMetadataChanges: false }, snap => {
+    fs.onSnapshot(col, { includeMetadataChanges: true }, snap => {
+      setEstado(snap.metadata.fromCache ? 'wait' : 'ok');
+      if (!snap.docChanges({ includeMetadataChanges: false }).length && S._movsListos) return; // solo cambió el estado de conexión
+      S._movsListos = true;
       S.nubeMovs = snap.docs.map(d => {
         const x = d.data({ serverTimestamps: 'estimate' }); const c = x.creado; delete x.creado;
         x.creadoMs = c && c.toMillis ? c.toMillis() : (x.actualizado || Date.now()); x.id = d.id; return x;
       });
       store('ag_movs_nube', S.nubeMovs);
-      if (!snap.metadata.fromCache) setEstado('ok');
       render(); revisarAvisos();
     }, errorNube);
     const colAg = fs.collection(db, 'negocios', S.cloud.code, 'agenda');
@@ -715,7 +717,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.0 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.1 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
