@@ -567,7 +567,7 @@ function novedadesCard() {
 }
 function avisoCel(body) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
-  if (navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('🔊 Audio Gallardo', { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'ag-' + Date.now() })).catch(() => { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } });
+  if (navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('🔊 Audio Gallardo', { body, icon: 'icon-192.png', badge: 'badge.png', tag: 'ag-' + Date.now() })).catch(() => { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } });
   else { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } }
   return true;
 }
@@ -595,7 +595,7 @@ function revisarAvisos() {
   { const k = 'aj:' + S.aj.actualizado;
     if ((S.aj.actualizado || 0) > ARRANQUE && S.aj.editPor && S.aj.editPor !== S.me && S.aj.cambio && !_avisados.has(k)) { _avisados.add(k); nuevos.push({ txt: `${nom(S.aj.editPor)} cambió en Ajustes: ${S.aj.cambio}` }); } }
   if (!nuevos.length || !navigator.serviceWorker) return;
-  navigator.serviceWorker.ready.then(r => nuevos.slice(0, 3).forEach((d, i) => r.showNotification('🔊 Audio Gallardo', { body: d.txt, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'ag-' + Date.now() + i }))).catch(() => { });
+  navigator.serviceWorker.ready.then(r => nuevos.slice(0, 3).forEach((d, i) => r.showNotification('🔊 Audio Gallardo', { body: d.txt, icon: 'icon-192.png', badge: 'badge.png', tag: 'ag-' + Date.now() + i }))).catch(() => { });
 }
 
 /* ================= vistas ================= */
@@ -787,7 +787,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.5 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.6 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
