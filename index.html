@@ -285,7 +285,7 @@ function errEscritura(e) {
 }
 function borrar(id) {
   const m = movs().find(x => x.id === id);
-  if (m && cerrado(m)) { toast('🔒 Ya no se puede borrar'); return false; }
+  if (m && (cerrado(m) || m.tipo === 'ajustecaja')) { toast('🔒 Ya no se puede borrar'); return false; }
   if (S.cloud) { S.nubeMovs = S.nubeMovs.filter(x => x.id !== id); store('ag_movs_nube', S.nubeMovs); if (FB) FB.del(id).catch(errEscritura); }
   else { S.local = S.local.filter(x => x.id !== id); store('ag_movs', S.local); }
   render(); return true;
@@ -415,6 +415,11 @@ function textoMov(m) {
     if (ref) L.push('Del evento: ' + [ref.grupo, ref.lugar].filter(Boolean).join(' · ') + ' (' + fechaLarga(ref.fecha) + ')');
     L.push(`${m.concepto}: *${valorCorr(m) >= 0 ? '+' : ''}${money(valorCorr(m))}*`);
     L.push((valorCorr(m) >= 0 ? 'Ese dinero lo tiene: ' : 'Ese dinero lo puso: ') + nom(m.quien));
+  } else if (m.tipo === 'ajustecaja') {
+    L.push('🛠️ *AUDIO GALLARDO · Ajuste de caja*');
+    L.push(`Lo hizo ${nom(m.por)} · ${fmtTs(creadoDe(m))}`);
+    L.push(`${nom('b')}: ${money(num(m.antes && m.antes.b))} → ${money(num(m.despues && m.despues.b))}`);
+    L.push(`${nom('a')}: ${money(num(m.antes && m.antes.a))} → ${money(num(m.despues && m.despues.a))}`);
   } else if (m.tipo === 'retiro') {
     L.push('💸 *AUDIO GALLARDO · Retiro de caja*');
     L.push('📅 ' + fechaLarga(m.fecha));
@@ -481,6 +486,15 @@ function chartSonido(obj) {
     <div class="hsub">${o.n} evento${o.n === 1 ? '' : 's'}${ph ? ' · promedio ' + money(ph) + '/h' : ''}</div>`; }).join('');
 }
 
+/* ================= quién y cuándo ================= */
+function fmtTs(ms) { if (!ms) return ''; const d = new Date(ms); return `${d.getDate()} ${MESES[d.getMonth()]}, ${hora12(pad(d.getHours()) + ':' + pad(d.getMinutes()))}`; }
+function quienCuando(x, esAg) {
+  const cre = esAg ? (x.agCreado || x.actualizado) : creadoDe(x);
+  const L = { reg: x.por ? `👤 ${esAg ? 'Agendó' : 'Registró'} ${nom(x.por)} · ${fmtTs(cre)}` : '', act: '' };
+  if (x.actualizado && cre && x.actualizado - cre > 60000) L.act = `✏️ Actualizó ${nom(x.editPor || x.por)} · ${fmtTs(x.actualizado)}`;
+  return L;
+}
+
 /* ================= novedades ================= */
 const ARRANQUE = Date.now(); const _avisados = new Set();
 const editor = x => x.editPor || x.por || '';
@@ -497,6 +511,7 @@ function descNov(x, esAg) {
   if (x.tipo === 'evento') return { area: 'dinero', txt: `${q} ${v} evento ${x.grupo || x.lugar || ''}: ganancia ${money(montoMov(x))}` };
   if (x.tipo === 'gasto') return { area: 'dinero', txt: x.cat === 'camioneta' ? `${q} pagó ${(S.aj.pagoNombre || 'camioneta').toLowerCase()}: ${money(num(x.monto))}` : `${q} ${v} gasto ${x.concepto || ''}: ${money(num(x.monto))}` };
   if (x.tipo === 'pago') return { area: 'dinero', txt: `${nom(x.de)} le pasó ${money(num(x.monto))} a ${nom(x.a)}` };
+  if (x.tipo === 'ajustecaja') return { area: 'dinero', txt: `${q} ajustó la caja: ${nom('b')} ${money(num(x.despues && x.despues.b))} · ${nom('a')} ${money(num(x.despues && x.despues.a))}` };
   if (x.tipo === 'retiro') return { area: 'dinero', txt: `${nom(x.quien)} sacó ${money(num(x.monto))} de la caja` };
   if (x.tipo === 'correccion') return { area: 'dinero', txt: `${q} hizo una corrección: ${x.concepto || ''} ${money(valorCorr(x))}` };
   return { area: 'dinero', txt: `${q} hizo un cambio` };
@@ -620,10 +635,11 @@ function vHistorial() {
     let ic, t, s, mo, sm;
     if (m.tipo === 'evento') { ic = '🎤'; t = m.grupo || m.lugar || 'Evento'; s = `${d} · ${m.sonido ? m.sonido + ' · ' : ''}${m.lugar && m.grupo ? m.lugar + ' · ' : ''}fue ${nom(m.fue)}`; mo = money(montoMov(m)); sm = 'cobró ' + money(num(m.cobrado)); }
     else if (m.tipo === 'gasto') { ic = m.cat === 'camioneta' ? '🚚' : '🧾'; t = m.concepto || 'Gasto'; s = `${d} · pagó ${nom(m.pago)}`; mo = money(-num(m.monto)); sm = 'gasto'; }
+    else if (m.tipo === 'ajustecaja') { ic = '🛠️'; t = 'Ajuste de caja'; s = `${d} · ${nom(m.por)}`; mo = ''; sm = 'dinero inicial'; }
     else if (m.tipo === 'retiro') { ic = '💸'; t = 'Retiro de caja'; s = `${d} · ${nom(m.quien)}`; mo = money(-num(m.monto)); sm = 'retiro'; }
     else if (m.tipo === 'correccion') { ic = '✏️'; t = 'Corrección: ' + (m.concepto || ''); s = `${d} · ${nom(m.quien)}`; mo = (valorCorr(m) >= 0 ? '+' : '') + money(valorCorr(m)); sm = 'corrección'; }
     else { ic = '🤝'; t = 'Pago entre socios'; s = `${d} · ${nom(m.de)} → ${nom(m.a)}`; mo = money(num(m.monto)); sm = 'pago'; }
-    h += `<button class="item" onclick="detalle('${m.id}')"><div class="ic" style="box-shadow:inset 3px 0 0 ${COLOR[m.fue || m.pago || m.de || m.quien || 'a']}">${ic}</div><div style="min-width:0"><div class="t">${esc(t)}</div><div class="s">${cerrado(m) ? '' : '🔓 '}${esc(s)}</div></div><div class="m">${mo}<small>${sm}</small></div></button>`;
+    h += `<button class="item" onclick="detalle('${m.id}')"><div class="ic" style="box-shadow:inset 3px 0 0 ${COLOR[m.fue || m.pago || m.de || m.quien || 'a']}">${ic}</div><div style="min-width:0"><div class="t">${esc(t)}</div><div class="s">${cerrado(m) || m.tipo === 'ajustecaja' ? '' : '🔓 '}${esc(s)}</div>${(q => `<div class="s" style="font-size:11px">${esc(q.act || q.reg)}</div>`)(quienCuando(m))}</div><div class="m">${mo}<small>${sm}</small></div></button>`;
   }
   return h;
 }
@@ -659,6 +675,7 @@ service cloud.firestore {
     <label class="f"><span>¿De quién es este cel?</span>${seg('me', S.me)}</label>
     <label class="f"><span>WhatsApp de tu socio (con 52, opcional)</span><input id="tel" inputmode="tel" placeholder="52 33 1234 5678" value="${esc(S.tel)}"></label>
     <div class="muted">Si lo dejas vacío, WhatsApp te deja escoger el chat o grupo al mandar.</div>
+    <label class="tg"><span><b>🕐 Formato 24 horas</b><small>Ver 13:00 en lugar de 1 pm (solo en este cel)</small></span><input type="checkbox" id="h24" ${localStorage.getItem('ag_24h') === '1' ? 'checked' : ''}><i></i></label>
     ${'Notification' in window ? `<div class="btns"><button class="btn" onclick="pedirAvisos()">🔔 Avisos del cel: ${Notification.permission === 'granted' ? 'activados ✅' : Notification.permission === 'denied' ? 'bloqueados (actívalos en los permisos del sitio)' : 'toca para activar'}</button></div>` : ''}
   </div>
   <div class="card"><h2>Secciones del dinero</h2>
@@ -717,12 +734,13 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.1 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.2 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
 document.addEventListener('change', e => {
   if (e.target.name === 'me' && S.tab === 'ajustes') { S.me = e.target.value; localStorage.setItem('ag_me', S.me); render(); toast('Listo, este cel es de ' + nom(S.me)); }
+  if (e.target.id === 'h24') { localStorage.setItem('ag_24h', e.target.checked ? '1' : '0'); render(); toast(e.target.checked ? 'Formato 24 horas' : 'Formato am/pm'); }
   if (e.target.id === 'tel') { S.tel = e.target.value.trim(); localStorage.setItem('ag_tel', S.tel); toast('Número guardado'); }
   if (e.target.dataset && e.target.dataset.sw) { S.aj = Object.assign({}, S.aj, { sw: Object.assign({}, SW_DEF, S.aj.sw || {}, { [e.target.dataset.sw]: e.target.checked }) }); guardarAjustes(); render(); }
 });
@@ -733,7 +751,11 @@ document.addEventListener('click', e => {
     if ($('#pct')) nv.pctA = Math.min(100, Math.max(0, num($('#pct').value)));
     if ($('#iniA')) { nv.iniA = num(val('iniA')); nv.iniB = num(val('iniB')); nv.cajaDesde = val('cajaDesde') || ((nv.iniA || nv.iniB) ? hoy() : ''); }
     if ($('#pagoNombre')) { nv.pagoNombre = val('pagoNombre') || 'Camioneta'; nv.pagoMonto = num(val('pagoMonto')) || 12500; nv.pagoDia = Math.min(31, num(val('pagoDia'))) || ''; nv.pagoTotal = num(val('pagoTotal')) || ''; nv.pagoPrevios = num(val('pagoPrevios')) || ''; }
+    const antes = { a: num(S.aj.iniA), b: num(S.aj.iniB), desde: S.aj.cajaDesde || '' };
     S.aj = Object.assign({}, S.aj, nv);
+    if ('iniA' in nv && (antes.a !== nv.iniA || antes.b !== nv.iniB || antes.desde !== (nv.cajaDesde || ''))) {
+      guardar({ id: uid(), tipo: 'ajustecaja', fecha: hoy(), antes, despues: { a: nv.iniA, b: nv.iniB, desde: nv.cajaDesde || '' } });
+    }
     guardarAjustes(); render(); toast('Ajustes guardados');
   }
 });
@@ -798,7 +820,7 @@ function borrarAg(id) {
   else { S.localAg = S.localAg.filter(x => x.id !== id); store('ag_agenda', S.localAg); }
   render();
 }
-function hora12(hm) { if (!hm) return ''; const [h, mi] = hm.split(':').map(Number); return (h % 12 || 12) + (mi ? ':' + pad(mi) : '') + (h < 12 ? ' am' : ' pm'); }
+function hora12(hm) { if (!hm) return ''; const [h, mi] = hm.split(':').map(Number); if (localStorage.getItem('ag_24h') === '1') return pad(h) + ':' + pad(mi); return (h % 12 || 12) + (mi ? ':' + pad(mi) : '') + (h < 12 ? ' am' : ' pm'); }
 function finDe(a) {
   if (!a.hora || !num(a.horas)) return '';
   const [h, mi] = a.hora.split(':').map(Number); const t = h * 60 + mi + Math.round(num(a.horas) * 60);
@@ -872,7 +894,7 @@ function itemAg(a) {
   const est = a.estado === 'hecho' ? ' ✅' : a.estado === 'cancelado' ? ' ❌' : '';
   return `<button class="item ${a.estado === 'cancelado' ? 'cancel' : ''}" onclick="detalleAg('${a.id}')" style="box-shadow:inset 4px 0 0 ${colorAg(a)}">
     <div class="fb"><small>${DIAS[dt.getDay()]}</small><b>${d}</b><small>${MESES[m - 1]}</small></div>
-    <div style="min-width:0"><div class="t">${esc((a.grupo || a.lugar || 'Evento') + est)}</div><div class="s">${esc(horarioAg(a))}</div><div class="s">${esc([a.sonido, a.quien ? 'va ' + nom(a.quien) : 'sin asignar', a.lugar && a.grupo ? a.lugar : ''].filter(Boolean).join(' · '))}</div></div>
+    <div style="min-width:0"><div class="t">${esc((a.grupo || a.lugar || 'Evento') + est)}</div><div class="s">${esc(horarioAg(a))}</div><div class="s">${esc([a.sonido, a.quien ? 'va ' + nom(a.quien) : 'sin asignar', a.lugar && a.grupo ? a.lugar : ''].filter(Boolean).join(' · '))}</div>${(q => q.reg ? `<div class="s" style="font-size:11px">${esc(q.act || q.reg)}</div>` : '')(quienCuando(a, true))}</div>
     <div class="m">${totalAg(a) ? money(totalAg(a)) : ''}${num(a.anticipo) ? `<small>anticipo ${money(num(a.anticipo))}</small>` : ''}</div></button>`;
 }
 function proximosCard() {
@@ -908,9 +930,9 @@ function pendientesPorRegistrar() { const h = hoy(); return agenda().filter(a =>
 function vAgenda() {
   if (!S.agMes) S.agMes = hoy().slice(0, 7);
   const [y, m] = S.agMes.split('-').map(Number);
-  const startDow = (new Date(y, m - 1, 1).getDay() + 6) % 7, dias = new Date(y, m, 0).getDate(), h = hoy();
+  const startDow = new Date(y, m - 1, 1).getDay(), dias = new Date(y, m, 0).getDate(), h = hoy();
   const porDia = {}; for (const a of agenda().concat(eventosSinAgenda())) if (a.estado !== 'cancelado') (porDia[a.fecha] = porDia[a.fecha] || []).push(a);
-  let cal = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<div class="h">${x}</div>`).join('');
+  let cal = ['D', 'L', 'M', 'M', 'J', 'V', 'S'].map((x, i) => `<div class="h" ${i === 0 ? 'style="color:var(--bad)"' : ''}>${x}</div>`).join('');
   for (let i = 0; i < startDow; i++) cal += '<div class="d out"></div>';
   for (let d = 1; d <= dias; d++) {
     const k = `${y}-${pad(m)}-${pad(d)}`; const ev = porDia[k] || [];
@@ -1048,7 +1070,7 @@ function detalleAg(id) {
   const ev = a.eventoId && movs().find(x => x.id === a.eventoId);
   const rows = [['Fecha', fechaLarga(a.fecha)], ...(a.instala ? [['🔧 Instalación', diaCorto(a.fecha) + ' ' + hora12(a.instala)]] : []), ['🎶 Toca', (a.hora && a.instala ? diaCorto(a.fecha, madrugada(a) ? 1 : 0) + ' ' : '') + tocaTxt(a)], ['Grupo', a.grupo], ['Evento', a.lugar], ['Sonido', a.sonido || '—'], ['Va', a.quien ? nom(a.quien) : 'Sin asignar'],
     ['Acordado', totalAg(a) ? money(totalAg(a)) : '—']].concat(num(a.anticipo) ? [['Anticipo', money(num(a.anticipo)) + ' (' + nom(a.anticipoDe) + ')'], ['Falta cobrar', money(totalAg(a) - num(a.anticipo))]] : [])
-    .concat(a.cliente || a.telCliente ? [['Cliente', [a.cliente, a.telCliente].filter(Boolean).join(' · ')]] : []).concat(a.notas ? [['Notas', a.notas]] : []).concat(a.por ? [['Agendó', nom(a.por)]] : []);
+    .concat(a.cliente || a.telCliente ? [['Cliente', [a.cliente, a.telCliente].filter(Boolean).join(' · ')]] : []).concat(a.notas ? [['Notas', a.notas]] : []).concat(a.por ? [['Agendó', nom(a.por) + ' · ' + fmtTs(a.agCreado || a.actualizado)]] : []).concat(quienCuando(a, true).act ? [['Actualizó', nom(a.editPor || a.por) + ' · ' + fmtTs(a.actualizado)]] : []);
   const est = a.estado === 'hecho' ? '<div class="lockb">✅ Ya se hizo y está registrado en la bitácora</div>' : a.estado === 'cancelado' ? '<div class="lockb">❌ Cancelado</div>' : '';
   const tel = (a.telCliente || '').replace(/[^\d+]/g, '');
   abrir('📅 ' + esc(a.grupo || a.lugar || 'Evento'), `${est}<div class="det">${rows.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<div>${k}</div><div>${esc(v)}</div>`).join('')}</div>
@@ -1281,22 +1303,24 @@ function detalle(id) {
   else if (m.tipo === 'gasto') rows.push(['Concepto', m.concepto], ['Monto', money(num(m.monto))], ['Lo pagó', nom(m.pago)]);
   else if (m.tipo === 'correccion') { const ref = m.refId && movs().find(x => x.id === m.refId); rows.push(['Motivo', m.concepto], ['Ajuste', (valorCorr(m) >= 0 ? '+' : '') + money(valorCorr(m))], [valorCorr(m) >= 0 ? 'Dinero lo tiene' : 'Lo puso', nom(m.quien)]); if (ref) rows.push(['Corrige a', [ref.grupo || ref.concepto, fechaLarga(ref.fecha)].filter(Boolean).join(' · ')]); }
   else if (m.tipo === 'retiro') rows.push(['Quién sacó', nom(m.quien)], ['Monto', money(num(m.monto))]);
+  else if (m.tipo === 'ajustecaja') { const A = m.antes || {}, D = m.despues || {}; rows.push([nom('b') + ' antes', money(num(A.b))], [nom('b') + ' ahora', money(num(D.b))], [nom('a') + ' antes', money(num(A.a))], [nom('a') + ' ahora', money(num(D.a))]); if (A.desde !== D.desde) rows.push(['Cuenta desde', D.desde ? fechaLarga(D.desde) : '—']); }
   else rows.push(['De', nom(m.de)], ['Para', nom(m.a)], ['Monto', money(num(m.monto))]);
   if (m.notas) rows.push(['Notas', m.notas]);
-  if (m.por) rows.push(['Registró', nom(m.por)]);
-  if (creadoDe(m)) { const c = new Date(creadoDe(m)); rows.push(['Guardado', fechaLarga(c.getFullYear() + '-' + pad(c.getMonth() + 1) + '-' + pad(c.getDate())) + ' ' + pad(c.getHours()) + ':' + pad(c.getMinutes())]); }
+  if (m.por) rows.push(['Registró', nom(m.por) + ' · ' + fmtTs(creadoDe(m))]);
+  { const q = quienCuando(m); if (q.act) rows.push(['Actualizó', nom(m.editPor || m.por) + ' · ' + fmtTs(m.actualizado)]); }
   const corrs = movs().filter(x => x.tipo === 'correccion' && x.refId === id).sort((a, b) => creadoDe(a) - creadoDe(b));
   const ed = m.tipo === 'evento' ? `formEvento('${id}')` : m.tipo === 'gasto' ? `formGasto('${id}')` : m.tipo === 'correccion' ? `formCorreccion('','${id}')` : m.tipo === 'retiro' ? `formRetiro('${id}')` : `formPago(false,'${id}')`;
   const lock = cerrado(m);
-  const tit = { evento: '🎤 Evento', gasto: m.cat === 'camioneta' ? '🚚 Pago ' + (S.aj.pagoNombre || 'camioneta') : '🧾 Gasto', pago: '🤝 Pago', correccion: '✏️ Corrección', retiro: '💸 Retiro de caja' }[m.tipo];
-  abrir(tit, `${lock ? `<div class="lockb">🔒 Cerrado: ya no se puede editar ni borrar. Si hay un error, agrega una corrección.</div>` : `<div class="lockb open">🔓 Puedes editar o borrar <b id="cd">${fmtRest(restante(m))}</b> min más</div>`}
+  const tit = { evento: '🎤 Evento', gasto: m.cat === 'camioneta' ? '🚚 Pago ' + (S.aj.pagoNombre || 'camioneta') : '🧾 Gasto', pago: '🤝 Pago', correccion: '✏️ Corrección', retiro: '💸 Retiro de caja', ajustecaja: '🛠️ Ajuste de caja' }[m.tipo];
+  const fijo = m.tipo === 'ajustecaja';
+  abrir(tit, `${fijo ? '<div class="lockb">🛠️ Registro automático: queda guardado quién movió la caja y cuándo.</div>' : lock ? `<div class="lockb">🔒 Cerrado: ya no se puede editar ni borrar. Si hay un error, agrega una corrección.</div>` : `<div class="lockb open">🔓 Puedes editar o borrar <b id="cd">${fmtRest(restante(m))}</b> min más</div>`}
   <div class="det">${rows.map(([k, v]) => `<div>${k}</div><div>${esc(v)}</div>`).join('')}</div>
   ${corrs.length ? `<div class="sec">Correcciones</div>${corrs.map(c => `<button class="item" onclick="detalle('${c.id}')"><div class="ic">✏️</div><div style="min-width:0"><div class="t">${esc(c.concepto)}</div><div class="s">${esc(fechaLarga(c.fecha))} · ${esc(nom(c.quien))}</div></div><div class="m">${valorCorr(c) >= 0 ? '+' : ''}${money(valorCorr(c))}</div></button>`).join('')}${m.tipo === 'evento' ? `<div class="resumen"><span>Ganancia ya corregida</span><b>${money(montoMov(m) + corrs.reduce((s, c) => s + valorCorr(c), 0))}</b></div>` : ''}` : ''}
   <div class="btns"><a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank">Mandar por WhatsApp</a>
-  ${lock ? '' : `<button class="btn" onclick="${ed}">✏️ Editar</button>
+  ${lock || fijo ? '' : `<button class="btn" onclick="${ed}">✏️ Editar</button>
   <button class="btn del" onclick="if(confirmar('del','Toca otra vez para borrar')&&borrar('${id}')){cerrar();toast('Borrado')}">🗑️ Borrar</button>`}
-  <button class="btn" onclick="formCorreccion('${id}')">➕ Agregar corrección</button></div>`);
-  clearInterval(window._cdT);
+  ${fijo ? '' : `<button class="btn" onclick="formCorreccion('${id}')">➕ Agregar corrección</button>`}</div>`);
+  clearInterval(window._cdT); if (fijo) return;
   if (!lock) window._cdT = setInterval(() => {
     const el = document.getElementById('cd');
     if (!el || !$('#sheet').classList.contains('on')) { clearInterval(window._cdT); return; }
