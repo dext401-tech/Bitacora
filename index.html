@@ -87,6 +87,31 @@ label.f>span{display:block;font-size:12px;color:var(--text-secondary);margin:0 0
 .x{background:var(--surface-2);border:0;color:var(--text-primary);width:34px;height:34px;border-radius:50%;font-size:18px}
 #toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#eee;color:#111;padding:10px 16px;border-radius:99px;font-weight:600;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
+/* reloj propio */
+.hbtn{width:100%;background:var(--surface-2);border:1px solid var(--line);color:var(--text-primary);border-radius:10px;padding:11px 12px;font:600 16px inherit;font-family:inherit;text-align:left;display:flex;align-items:center;gap:8px;cursor:pointer}
+.hbtn.vacio{color:var(--text-secondary);font-weight:500}
+#reloj{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;justify-content:center;opacity:0;transition:opacity .18s}
+#reloj.on{opacity:1}
+#reloj .rc{width:100%;max-width:480px;background:var(--surface-1);border-top:1px solid var(--line);border-radius:22px 22px 0 0;padding:14px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(30px);transition:transform .2s}
+#reloj.on .rc{transform:none}
+#reloj .rt{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+#reloj .rt b{font-size:15px;color:var(--text-secondary);font-weight:600}
+#reloj .disp{display:flex;align-items:center;justify-content:center;gap:14px;margin:6px 0 12px}
+#reloj .big{font:700 46px/1 inherit;font-family:inherit;letter-spacing:1px;font-variant-numeric:tabular-nums}
+#reloj .big span{color:var(--accent)}
+.ampm{position:relative;display:flex;background:var(--surface-2);border-radius:99px;padding:3px;width:150px}
+.ampm i{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:99px;background:var(--accent);transition:transform .22s cubic-bezier(.3,1.4,.6,1)}
+.ampm.pm i{transform:translateX(100%)}
+.ampm button{position:relative;flex:1;border:0;background:none;font:700 14px inherit;font-family:inherit;padding:9px 0;color:var(--text-secondary);transition:color .2s;cursor:pointer}
+.ampm:not(.pm) button.a,.ampm.pm button.p{color:#1a1200}
+#reloj .sub{font-size:12px;color:var(--text-secondary);margin:8px 2px 6px;font-weight:600;letter-spacing:.3px}
+#reloj .g{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+#reloj .g button{border:0;background:var(--surface-2);color:var(--text-primary);border-radius:12px;padding:11px 0;font:600 16px inherit;font-family:inherit;cursor:pointer;transition:transform .08s,background .15s}
+#reloj .g button:active{transform:scale(.92)}
+#reloj .g button.on{background:var(--accent);color:#1a1200}
+#reloj .g button small{display:block;font-size:9px;font-weight:600;opacity:.7;margin-top:1px}
+#reloj .rb{display:flex;gap:8px;margin-top:14px}
+
 #vistaBar{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:#f5a300;color:#111;border:0;border-radius:99px;padding:9px 16px;font:600 14px/1.2 inherit;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,.45);white-space:nowrap}
 /* charts */
 .hbar{display:grid;grid-template-columns:minmax(70px,34%) 1fr auto;gap:8px;align-items:center;margin:7px 0;font-size:13px}
@@ -1055,7 +1080,7 @@ service cloud.firestore {
       ${esAdmin() ? `<label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>` : ''}
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.5 · candado: ${txtCandado()}</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.6 · candado: ${txtCandado()}</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -1345,8 +1370,8 @@ function formAgenda(id, fechaPre) {
   const ultimoPrecio = so => movs().filter(x => x.tipo === 'evento' && num(x.precioHora) && (!so || x.sonido === so)).sort((p, q) => (q.fecha || '').localeCompare(p.fecha || ''))[0];
   abrir(a ? 'Editar fecha' : 'Agendar fecha', `
   <form id="fa" data-manual="${manual ? 1 : 0}">
-    <div class="row"><label class="f"><span>Fecha (el día como lo cuentan)</span><input type="date" name="fecha" value="${esc(v.fecha)}" required></label><label class="f"><span>🔧 Instalación (opcional)</span><input type="time" name="instala" value="${esc(v.instala || '')}"></label></div>
-    <div class="row"><label class="f"><span>🎶 Hora de inicio</span><input type="time" name="hora" value="${esc(v.hora)}"></label><label class="f"><span>¿Cuántas horas?</span><input name="horas" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(v.horas)}" placeholder="0"></label></div>
+    <div class="row"><label class="f"><span>Fecha (el día como lo cuentan)</span><input type="date" name="fecha" value="${esc(v.fecha)}" required></label><label class="f"><span>🔧 Instalación (opcional)</span>${campoHora('instala', v.instala, 'Sin instalación')}</label></div>
+    <div class="row"><label class="f"><span>🎶 Hora de inicio</span>${campoHora('hora', v.hora, 'Toca para escoger')}</label><label class="f"><span>¿Cuántas horas?</span><input name="horas" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(v.horas)}" placeholder="0"></label></div>
     <div class="tile" id="finAg" style="padding:10px 12px;margin:-2px 0 12px;font-size:14px">—</div>
     <div class="muted" id="choque" style="color:var(--accent);margin:-4px 2px 10px"></div>
     <label class="f"><span>Grupo</span><input name="grupo" list="dlga" value="${esc(v.grupo)}" autocomplete="off" placeholder="Ej. Los Herederos"><datalist id="dlga">${grupos.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
@@ -1424,6 +1449,56 @@ function registrarAg(id) {
 }
 
 /* ================= hoja (formularios) ================= */
+/* ================= reloj propio ================= */
+function campoHora(name, val, ph) {
+  val = val || '';
+  return `<input type="hidden" name="${name}" value="${esc(val)}"><button type="button" class="hbtn${val ? '' : ' vacio'}" data-hora="${name}" data-ph="${esc(ph)}">🕐 <span>${val ? esc(hora12(val)) : esc(ph)}</span></button>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-hora]'); if (b) { e.preventDefault(); abrirReloj(b); } });
+function abrirReloj(btn) {
+  const inp = btn.form ? btn.form.elements[btn.dataset.hora] : btn.previousElementSibling;
+  const es24 = localStorage.getItem('ag_24h') === '1';
+  const tit = btn.dataset.hora === 'instala' ? '🔧 Hora de instalación' : '🎶 Hora de inicio';
+  let [h, m] = (inp.value || (btn.dataset.hora === 'instala' ? '19:00' : '21:00')).split(':').map(Number);
+  const el = document.createElement('div'); el.id = 'reloj';
+  const pintar = () => {
+    const pm = h >= 12, h12 = h % 12 || 12;
+    const horas = es24 ? Array.from({ length: 24 }, (_, i) => i) : Array.from({ length: 12 }, (_, i) => i + 1);
+    el.innerHTML = `<div class="rc">
+      <div class="rt"><b>${tit}</b><button class="x" data-r="x">✕</button></div>
+      <div class="disp"><div class="big">${es24 ? pad(h) : h12}<span>:</span>${pad(m)}</div>
+        ${es24 ? '' : `<div class="ampm ${pm ? 'pm' : ''}"><i></i><button class="a" data-r="am">☀️ AM</button><button class="p" data-r="pm">🌙 PM</button></div>`}</div>
+      <div class="sub">HORA</div>
+      <div class="g">${horas.map(x => `<button data-h="${x}" class="${(es24 ? x === h : x === h12) ? 'on' : ''}">${es24 ? pad(x) : x}</button>`).join('')}</div>
+      <div class="sub">MINUTOS</div>
+      <div class="g">${[0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55].map(x => `<button data-m="${x}" class="${x === m ? 'on' : ''}">${pad(x)}</button>`).join('')}</div>
+      ${h < 6 ? '<div class="sub" style="color:var(--accent)">🌙 Madrugada</div>' : ''}
+      <div class="rb">${inp.value ? '<button class="btn" data-r="borrar">Quitar hora</button>' : ''}<button class="btn pri" data-r="ok">Listo</button></div>
+    </div>`;
+  };
+  const cerrarR = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 180); };
+  el.addEventListener('click', e => {
+    if (e.target === el) return cerrarR();
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.h !== undefined) { const x = +b.dataset.h; h = es24 ? x : (x % 12) + (h >= 12 ? 12 : 0); }
+    else if (b.dataset.m !== undefined) m = +b.dataset.m;
+    else if (b.dataset.r === 'am') { if (h >= 12) h -= 12; }
+    else if (b.dataset.r === 'pm') { if (h < 12) h += 12; }
+    else if (b.dataset.r === 'x') return cerrarR();
+    else if (b.dataset.r === 'ok' || b.dataset.r === 'borrar') {
+      inp.value = b.dataset.r === 'ok' ? pad(h) + ':' + pad(m) : '';
+      btn.classList.toggle('vacio', !inp.value);
+      btn.querySelector('span').textContent = inp.value ? hora12(inp.value) : btn.dataset.ph;
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      return cerrarR();
+    }
+    if (navigator.vibrate) try { navigator.vibrate(8); } catch (x) { }
+    const amp = el.querySelector('.ampm');
+    if (amp && (b.dataset.r === 'am' || b.dataset.r === 'pm')) { amp.classList.toggle('pm', h >= 12); setTimeout(pintar, 230); return; }
+    pintar();
+  });
+  pintar(); document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+}
 function abrir(titulo, html) { $('#sheetIn').innerHTML = `<div class="top"><h3>${titulo}</h3><button class="x" onclick="cerrar()">✕</button></div>` + html; $('#sheet').classList.add('on'); $('#sheetIn').scrollTop = 0; }
 function cerrar() { $('#sheet').classList.remove('on'); }
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') cerrar(); });
