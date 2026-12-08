@@ -150,6 +150,8 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
 .login{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
 .login .box{width:100%;max-width:380px;text-align:center}
 .login img{width:96px;height:96px;border-radius:50%;box-shadow:0 0 24px rgba(242,140,40,.4);margin-bottom:12px}
+.gbtn{background:#fff!important;color:#222!important;display:flex;align-items:center;justify-content:center;gap:10px}
+.gbtn svg{width:20px;height:20px}
 .login .err{color:var(--bad);font-size:13px;min-height:18px;margin:6px 0}
 .warn{font-size:12px;color:var(--accent);margin:6px 2px}
 .muted{color:var(--text-secondary);font-size:13px}
@@ -363,7 +365,7 @@ async function conectarNube() {
     const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(S.cloud.config);
     const au = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-auth.js`);
     const auth = au.getAuth(app);
-    FBA = { entrar: (m, p) => au.signInWithEmailAndPassword(auth, m, p), crear: (m, p) => au.createUserWithEmailAndPassword(auth, m, p), reset: m => au.sendPasswordResetEmail(auth, m), salir: () => au.signOut(auth) };
+    FBA = { google: () => { const pr = new au.GoogleAuthProvider(); pr.setCustomParameters({ prompt: 'select_account' }); return au.signInWithPopup(auth, pr); }, entrar: (m, p) => au.signInWithEmailAndPassword(auth, m, p), crear: (m, p) => au.createUserWithEmailAndPassword(auth, m, p), reset: m => au.sendPasswordResetEmail(auth, m), salir: () => au.signOut(auth) };
     const user = await new Promise(res => { let primero = true; au.onAuthStateChanged(auth, u => { if (primero) { primero = false; res(u); } else if (u && !S.user) location.reload(); }); });
     if (!user) { localStorage.removeItem('ag_sesion'); setEstado('wait', 'Falta iniciar sesión'); pantallaLogin(); return; }
     S.user = user; localStorage.setItem('ag_sesion', '1'); quitarLogin();
@@ -730,14 +732,25 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { la
 setInterval(() => { if (!S.cloud) return; const e = $('#chatEst'); if (e) e.innerHTML = estadoOtro(); const sub = $('#sub'); if (sub && S.me) { const on = enLinea(otro(S.me)); if (on !== !!S._onPrev) { S._onPrev = on; render(); } } }, 5000);
 
 /* ================= inicio de sesión ================= */
-function pantallaLogin(msg) {
+function pantallaLogin(msg, conCorreo) {
   let el = $('#login'); if (!el) { el = document.createElement('div'); el.id = 'login'; el.className = 'login'; document.body.appendChild(el); }
+  const G = '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>';
   el.innerHTML = `<div class="box"><img src="logo-ag.png" alt=""><h2 style="margin:6px 0 2px">Audio Gallardo</h2><p class="muted" style="margin:0 0 18px">Entra con tu cuenta para ver la bitácora</p>
-    <input id="lgMail" type="email" autocomplete="email" placeholder="Tu correo" style="margin-bottom:10px">
-    <input id="lgPass" type="password" autocomplete="current-password" placeholder="Contraseña (mínimo 6)" style="margin-bottom:6px">
+    <button class="btn gbtn" onclick="entrarGoogle()">${G} Entrar con Google</button>
     <div class="err" id="lgErr">${esc(msg || '')}</div>
-    <div class="btns"><button class="btn pri" onclick="entrar(false)">Entrar</button><button class="btn" onclick="entrar(true)">Es mi primera vez: crear mi cuenta</button>
-    <button class="btn sm" style="width:100%;background:transparent;color:var(--text-secondary)" onclick="olvide()">Olvidé mi contraseña</button></div></div>`;
+    ${conCorreo ? `<input id="lgMail" type="email" autocomplete="email" placeholder="Tu correo" style="margin:6px 0 10px">
+      <input id="lgPass" type="password" autocomplete="current-password" placeholder="Contraseña (mínimo 6)" style="margin-bottom:6px">
+      <div class="btns"><button class="btn pri" onclick="entrar(false)">Entrar con correo</button><button class="btn" onclick="entrar(true)">Crear cuenta con correo</button>
+      <button class="btn sm" style="width:100%;background:transparent;color:var(--text-secondary)" onclick="olvide()">Olvidé mi contraseña</button></div>`
+    : `<button class="btn sm" style="width:100%;background:transparent;color:var(--text-secondary);margin-top:4px" onclick="pantallaLogin('', true)">Entrar con correo y contraseña</button>`}</div>`;
+}
+async function entrarGoogle() {
+  const e0 = $('#lgErr'); if (e0) e0.textContent = 'Abriendo Google…';
+  if (!FBA) { if (e0) e0.textContent = 'Sin conexión: conéctate a internet'; return; }
+  try { await FBA.google(); } catch (e) {
+    const m = { 'auth/popup-blocked': 'Tu navegador bloqueó la ventana de Google. Permite ventanas emergentes o usa "Entrar con correo".', 'auth/popup-closed-by-user': 'Cerraste la ventana de Google antes de terminar', 'auth/cancelled-popup-request': '', 'auth/unauthorized-domain': 'Falta agregar dext401-tech.github.io en Firebase → Authentication → Dominios autorizados', 'auth/operation-not-allowed': 'Falta activar Google en Firebase → Método de acceso' }[e && e.code];
+    if ($('#lgErr')) $('#lgErr').textContent = m !== undefined ? m : errAuth(e);
+  }
 }
 function pantallaCarga() {
   let el = $('#login'); if (!el) { el = document.createElement('div'); el.id = 'login'; el.className = 'login'; document.body.appendChild(el); }
@@ -960,7 +973,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.2 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.3 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -1571,6 +1584,7 @@ function dispositivo() {
 function amarrarCuenta() {
   if (!S.user || S._amarrado) return;
   const mail = (S.user.email || '').toLowerCase(); const c = Object.assign({}, S.aj.cuentas || {});
+  if (mail.indexOf('+robot@') > 0) { if (FBA) FBA.salir(); localStorage.removeItem('ag_sesion'); pantallaLogin('✅ Cuenta del robot lista. Esa cuenta es solo para el robot; aquí entra con tu cuenta.'); return; }
   const mia = ['a', 'b'].find(k => (c[k] || '').toLowerCase() === mail);
   if (mia) return fijarMe(mia);
   const libres = ['a', 'b'].filter(k => !c[k]);
