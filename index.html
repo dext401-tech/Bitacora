@@ -121,6 +121,8 @@ pre{background:#0c0c0c;border-radius:8px;padding:10px;overflow:auto;font-size:11
 .tg input:checked+i{background:var(--good)} .tg input:checked+i:after{left:23px;background:#fff}
 .prog{height:8px;background:var(--surface-2);border-radius:99px;overflow:hidden;margin:8px 0 4px} .prog b{display:block;height:100%;background:var(--good);border-radius:99px}
 .aviso{background:#3a2a00;border:1px solid var(--accent);border-radius:12px;padding:12px;margin-bottom:12px;display:block;width:100%;text-align:left;color:inherit;font:inherit}
+nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 4px}
+.nov{border-color:#338ced} .nov li{margin:0 0 6px} .nov ul{margin:6px 0 8px;padding-left:18px}
 .warn{font-size:12px;color:var(--accent);margin:6px 2px}
 .muted{color:var(--text-secondary);font-size:13px}
 .det{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
@@ -268,7 +270,7 @@ function guardar(m) {
   const lista = S.cloud ? S.nubeMovs : S.local;
   const prev = lista.find(x => x.id === m.id);
   if (prev && cerrado(prev)) { toast(`🔒 Ya pasaron ${CANDADO_MIN} minutos, ya no se puede cambiar`); return null; }
-  m.actualizado = Date.now(); if (!m.por) m.por = S.me || 'a';
+  m.actualizado = Date.now(); if (!m.por) m.por = S.me || 'a'; m.editPor = S.me || 'a';
   m.creadoMs = prev ? creadoDe(prev) : Date.now();
   if (prev) lista[lista.indexOf(prev)] = m; else lista.push(m);
   if (S.cloud) {
@@ -335,14 +337,14 @@ async function conectarNube() {
       });
       store('ag_movs_nube', S.nubeMovs);
       if (!snap.metadata.fromCache) setEstado('ok');
-      render();
+      render(); revisarAvisos();
     }, errorNube);
     const colAg = fs.collection(db, 'negocios', S.cloud.code, 'agenda');
     FB.saveAg = a => fs.setDoc(fs.doc(colAg, a.id), a);
     FB.delAg = id => fs.deleteDoc(fs.doc(colAg, id));
     fs.onSnapshot(colAg, snap => {
       S.nubeAg = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
-      store('ag_agenda_nube', S.nubeAg); render();
+      store('ag_agenda_nube', S.nubeAg); render(); revisarAvisos();
     }, errorNube);
     fs.onSnapshot(ajDoc, s => {
       if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); store('ag_aj', S.aj); render(); }
@@ -477,9 +479,61 @@ function chartSonido(obj) {
     <div class="hsub">${o.n} evento${o.n === 1 ? '' : 's'}${ph ? ' · promedio ' + money(ph) + '/h' : ''}</div>`; }).join('');
 }
 
+/* ================= novedades ================= */
+const ARRANQUE = Date.now(); const _avisados = new Set();
+const editor = x => x.editPor || x.por || '';
+function descNov(x, esAg) {
+  const q = nom(editor(x));
+  if (esAg) {
+    const t = (x.grupo || x.lugar || 'evento') + ' (' + fechaLarga(x.fecha) + ')';
+    if (x.estado === 'hecho') return { area: 'agenda', txt: `${q} registró que ya se hizo ${t}` };
+    if (x.estado === 'cancelado') return { area: 'agenda', txt: `${q} canceló ${t}` };
+    if (x.agCreado && Math.abs((x.actualizado || 0) - x.agCreado) < 2000) return { area: 'agenda', txt: `${q} agendó ${t}` };
+    return { area: 'agenda', txt: `${q} cambió ${t}` };
+  }
+  const nuevo = Math.abs((x.actualizado || 0) - creadoDe(x)) < 2000; const v = nuevo ? 'registró' : 'editó';
+  if (x.tipo === 'evento') return { area: 'dinero', txt: `${q} ${v} evento ${x.grupo || x.lugar || ''}: ganancia ${money(montoMov(x))}` };
+  if (x.tipo === 'gasto') return { area: 'dinero', txt: x.cat === 'camioneta' ? `${q} pagó ${(S.aj.pagoNombre || 'camioneta').toLowerCase()}: ${money(num(x.monto))}` : `${q} ${v} gasto ${x.concepto || ''}: ${money(num(x.monto))}` };
+  if (x.tipo === 'pago') return { area: 'dinero', txt: `${nom(x.de)} le pasó ${money(num(x.monto))} a ${nom(x.a)}` };
+  if (x.tipo === 'retiro') return { area: 'dinero', txt: `${nom(x.quien)} sacó ${money(num(x.monto))} de la caja` };
+  if (x.tipo === 'correccion') return { area: 'dinero', txt: `${q} hizo una corrección: ${x.concepto || ''} ${money(valorCorr(x))}` };
+  return { area: 'dinero', txt: `${q} hizo un cambio` };
+}
+function novedades() {
+  if (!S.cloud || !S.me) return [];
+  const visto = num(localStorage.getItem('ag_visto')) || 0;
+  const l = [];
+  for (const x of movs()) if ((x.actualizado || 0) > visto && editor(x) && editor(x) !== S.me) l.push(Object.assign({ t: x.actualizado }, descNov(x, false)));
+  for (const x of agenda()) if ((x.actualizado || 0) > visto && editor(x) && editor(x) !== S.me) l.push(Object.assign({ t: x.actualizado }, descNov(x, true)));
+  return l.sort((a, b) => b.t - a.t);
+}
+function marcarVisto() { localStorage.setItem('ag_visto', String(Date.now())); render(); }
+function novedadesCard() {
+  const n = novedades(); if (!n.length) return '';
+  const permiso = 'Notification' in window && Notification.permission === 'default';
+  return `<div class="card nov"><h2>🔔 Novedades desde tu última vez (${n.length})</h2><ul>${n.slice(0, 8).map(x => `<li>${esc(x.txt)}</li>`).join('')}</ul>${n.length > 8 ? `<div class="muted">y ${n.length - 8} más…</div>` : ''}
+    <div class="btns"><button class="btn" onclick="marcarVisto()">✓ Ya lo vi</button>${permiso ? `<button class="btn sm" style="width:100%" onclick="pedirAvisos()">Activar avisos del cel</button>` : ''}</div></div>`;
+}
+function pedirAvisos() {
+  if (!('Notification' in window)) { toast('Este navegador no soporta avisos'); return; }
+  Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Avisos activados ✅' : 'No se activaron los avisos'); render(); });
+}
+function revisarAvisos() {
+  if (!S.cloud || !S.me || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const nuevos = [];
+  for (const [lst, esAg] of [[movs(), false], [agenda(), true]]) for (const x of lst) {
+    const k = x.id + ':' + x.actualizado;
+    if ((x.actualizado || 0) > ARRANQUE && editor(x) && editor(x) !== S.me && !_avisados.has(k)) { _avisados.add(k); nuevos.push(descNov(x, esAg)); }
+  }
+  if (!nuevos.length || !navigator.serviceWorker) return;
+  navigator.serviceWorker.ready.then(r => nuevos.slice(0, 3).forEach((d, i) => r.showNotification('🔊 Audio Gallardo', { body: d.txt, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'ag-' + Date.now() + i }))).catch(() => { });
+}
+
 /* ================= vistas ================= */
 function render() {
   document.querySelectorAll('nav [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  const nv = novedades(); const cnt = { agenda: nv.filter(x => x.area === 'agenda').length, inicio: nv.filter(x => x.area === 'dinero').length };
+  document.querySelectorAll('nav [data-tab]').forEach(b => { let e = b.querySelector('.badge'); const c = cnt[b.dataset.tab] || 0; if (!c) { if (e) e.remove(); return; } if (!e) { e = document.createElement('span'); e.className = 'badge'; b.appendChild(e); } e.textContent = c > 9 ? '9+' : c; });
   $('#sub').textContent = S.me ? 'Este cel: ' + nom(S.me) : 'Bitácora de eventos';
   const v = $('#view');
   if (S.tab === 'inicio') v.innerHTML = vInicio();
@@ -534,7 +588,7 @@ function vInicio() {
   const all = movs();
   if (!all.length) return cajaCard() + camionetaCard() + `<div class="card empty"><div class="e">🎛️</div><p><b>Aún no hay eventos</b></p><p class="muted">Registra el primero con el botón <b>+</b>.<br>Si Aaron ya tiene la app, conéctense a la nube en Ajustes para ver lo mismo.</p><div class="btns"><button class="btn pri" onclick="formEvento()">Registrar evento</button></div></div>`;
   const [ini] = rango(S.periodo); const lst = all.filter(m => (m.fecha || '') >= ini); const s = stats(lst);
-  return `${cajaCard()}${camionetaCard()}
+  return `${novedadesCard()}${cajaCard()}${camionetaCard()}
   <div class="chips">${[['mes', 'Este mes'], ['3m', '3 meses'], ['anio', 'Este año'], ['todo', 'Todo']].map(([k, l]) => `<button class="chip ${S.periodo === k ? 'on' : ''}" onclick="S.periodo='${k}';render()">${l}</button>`).join('')}</div>
   <div class="grid2" style="margin-bottom:12px">
     <div class="tile"><div class="lbl">Cobrado</div><div class="v">${money(s.ingreso)}</div></div>
@@ -603,6 +657,7 @@ service cloud.firestore {
     <label class="f"><span>¿De quién es este cel?</span>${seg('me', S.me)}</label>
     <label class="f"><span>WhatsApp de tu socio (con 52, opcional)</span><input id="tel" inputmode="tel" placeholder="52 33 1234 5678" value="${esc(S.tel)}"></label>
     <div class="muted">Si lo dejas vacío, WhatsApp te deja escoger el chat o grupo al mandar.</div>
+    ${'Notification' in window ? `<div class="btns"><button class="btn" onclick="pedirAvisos()">🔔 Avisos del cel: ${Notification.permission === 'granted' ? 'activados ✅' : Notification.permission === 'denied' ? 'bloqueados (actívalos en los permisos del sitio)' : 'toca para activar'}</button></div>` : ''}
   </div>
   <div class="card"><h2>Secciones del dinero</h2>
     ${[['caja', '💰 Caja', 'Cuánto tiene cada uno y el total'], ['inicial', '🏁 Dinero inicial', 'Arrancar la caja con lo que trae cada uno'], ['retiros', '💸 Retiros de caja', 'Cuando alguien saca su parte'], ['camioneta', '🚚 Pago mensual (camioneta)', 'A quién le toca pagar y cuánto falta'], ['mitad', '⚖️ Para quedar a la mitad', 'Quién le da cuánto a quién']].map(([k, t, d]) =>
@@ -660,7 +715,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v1.8 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.0 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -730,8 +785,8 @@ function importarJSON(file) {
 
 /* ================= agenda ================= */
 function guardarAg(a) {
-  a = limpiar(a); a.actualizado = Date.now(); if (!a.por) a.por = S.me || 'a';
-  const l = agenda(); const i = l.findIndex(x => x.id === a.id); if (i >= 0) l[i] = a; else l.push(a);
+  a = limpiar(a); a.actualizado = Date.now(); if (!a.por) a.por = S.me || 'a'; a.editPor = S.me || 'a';
+  const l = agenda(); const i = l.findIndex(x => x.id === a.id); if (i < 0 && !a.agCreado) a.agCreado = a.actualizado; if (i >= 0) l[i] = a; else l.push(a);
   if (S.cloud) { store('ag_agenda_nube', S.nubeAg); if (FB && FB.saveAg) FB.saveAg(a).catch(errorNube); }
   else store('ag_agenda', S.localAg);
   render(); return a;
@@ -747,10 +802,18 @@ function finDe(a) {
   const [h, mi] = a.hora.split(':').map(Number); const t = h * 60 + mi + Math.round(num(a.horas) * 60);
   const r = t % 1440; return hora12(pad(Math.floor(r / 60)) + ':' + pad(r % 60)) + (t >= 1440 ? ' (día sig.)' : '');
 }
-function horarioAg(a) { return a.hora ? hora12(a.hora) + (finDe(a) ? ' → ' + finDe(a) : '') + (num(a.horas) ? ` (${num(a.horas)} h)` : '') : (num(a.horas) ? num(a.horas) + ' h' : 'Hora por definir'); }
+const madrugada = a => !!(a.instala && a.hora && a.hora < a.instala);
+function diaCorto(fecha, mas) { const [y, m, d] = fecha.split('-').map(Number); return DIAS[new Date(y, m - 1, d + (mas || 0)).getDay()]; }
+function tocaTxt(a) { return a.hora ? hora12(a.hora) + (finDe(a) ? ' → ' + finDe(a) : '') + (num(a.horas) ? ` (${num(a.horas)} h)` : '') : (num(a.horas) ? num(a.horas) + ' h' : 'Hora por definir'); }
+function horarioAg(a) { return a.instala ? `🔧 ${hora12(a.instala)} · toca ${madrugada(a) ? diaCorto(a.fecha, 1) + ' ' : ''}${tocaTxt(a)}` : tocaTxt(a); }
 function agFechas(a) {
-  const [y, m, d] = a.fecha.split('-').map(Number); const [h, mi] = (a.hora || '12:00').split(':').map(Number);
-  const ini = new Date(y, m - 1, d, h, mi); return { ini, fin: new Date(ini.getTime() + Math.max(1, num(a.horas) || 1) * 3600000) };
+  const [y, m, d] = a.fecha.split('-').map(Number);
+  const [h, mi] = (a.hora || a.instala || '12:00').split(':').map(Number);
+  const toca = new Date(y, m - 1, d + (madrugada(a) ? 1 : 0), h, mi);
+  const fin = new Date(toca.getTime() + Math.max(1, num(a.horas) || 1) * 3600000);
+  if (!a.instala) return { ini: toca, fin };
+  const [hi, mii] = a.instala.split(':').map(Number);
+  return { ini: new Date(y, m - 1, d, hi, mii), fin };
 }
 const icsT = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 function mapsUrl(u) { u = (u || '').trim(); if (!u) return ''; const m = u.match(/https?:\/\/\S+/); return m ? m[0] : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(u); }
@@ -758,7 +821,8 @@ function tituloAg(a) { return '🔊 ' + ([a.grupo, a.lugar].filter(Boolean).join
 function totalAg(a) { return num(a.total) || num(a.horas) * num(a.precioHora); }
 function lineasAg(a) {
   const L = [];
-  L.push('🕘 ' + horarioAg(a));
+  if (a.instala) L.push(`🔧 Instalación: ${diaCorto(a.fecha)} ${hora12(a.instala)}`);
+  L.push(`🎶 Toca: ${a.instala && a.hora ? diaCorto(a.fecha, madrugada(a) ? 1 : 0) + ' ' + (madrugada(a) ? '(madrugada) ' : '') : ''}${tocaTxt(a)}`);
   if (a.sonido) L.push('🔈 Sonido: ' + a.sonido);
   if (a.quien) L.push('👤 Va: ' + nom(a.quien));
   if (totalAg(a)) L.push('💵 Acordado: ' + money(totalAg(a)) + (num(a.precioHora) && num(a.horas) ? ` (${num(a.horas)} h × ${money(num(a.precioHora))})` : ''));
@@ -853,12 +917,12 @@ function vAgenda() {
     cal += `<button class="d ${k === h ? 'hoy' : ''} ${k === S.agDia ? 'sel' : ''} ${ev.length ? 'oc' : ''} ${ev.length && k < h && !todo ? 'past' : ''}" ${ev.length ? `style="background:${todo ? VERDE : colorAg(ev[0])}"` : ''} onclick="S.agDia=S.agDia==='${k}'?'':'${k}';render()">${todo ? d + '✓' : d}<span class="dots">${ev.slice(0, 5).map(a => `<i style="background:${colorAg(a)}"></i>`).join('')}</span></button>`;
   }
   const mv = n => { const x = new Date(y, m - 1 + n, 1); return x.getFullYear() + '-' + pad(x.getMonth() + 1); };
-  let out = avisoCamioneta() + `<div class="card"><div class="calnav"><button class="btn sm" onclick="S.agMes='${mv(-1)}';S.agDia='';render()">‹</button><b>${MESES_L[m - 1]} ${y}</b><button class="btn sm" onclick="S.agMes='${mv(1)}';S.agDia='';render()">›</button></div><div class="cal">${cal}</div>
+  let out = novedadesCard() + avisoCamioneta() + `<div class="card"><div class="calnav"><button class="btn sm" onclick="S.agMes='${mv(-1)}';S.agDia='';render()">‹</button><b>${MESES_L[m - 1]} ${y}</b><button class="btn sm" onclick="S.agMes='${mv(1)}';S.agDia='';render()">›</button></div><div class="cal">${cal}</div>
     <div class="muted" style="margin-top:8px">Cada puntito es un evento: de color = falta registrarlo, <span style="color:${VERDE};font-weight:700">verde</span> = ya registrado. El día se pone <span style="color:${VERDE};font-weight:700">verde ✓</span> cuando todos están registrados.</div></div>`;
   const pend = pendientesPorRegistrar();
   if (pend.length) out += `<div class="card" style="border-color:var(--accent)"><h2>⚠️ Ya pasaron y no se han registrado</h2>${pend.sort((a, b) => a.fecha.localeCompare(b.fecha)).map(itemAg).join('')}<div class="muted">Ábrelos y toca "Ya se hizo → registrar", o márcalos como cancelados.</div></div>`;
   if (S.agDia) {
-    const l = (porDia[S.agDia] || []).concat(agenda().filter(a => a.fecha === S.agDia && a.estado === 'cancelado')).sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
+    const l = (porDia[S.agDia] || []).concat(agenda().filter(a => a.fecha === S.agDia && a.estado === 'cancelado')).sort((a, b) => ((a.instala || a.hora) || '').localeCompare((b.instala || b.hora) || ''));
     out += `<div class="mes"><span>${esc(fechaLarga(S.agDia))}</span><span>${l.length} evento${l.length === 1 ? '' : 's'}</span></div>${l.map(itemCal).join('') || '<div class="muted" style="margin:4px">Día libre</div>'}
       <div class="btns"><button class="btn pri" onclick="formAgenda(null,'${S.agDia}')">📅 Agendar este día</button></div>`;
   } else {
@@ -927,8 +991,9 @@ function formAgenda(id, fechaPre) {
   const ultimoPrecio = so => movs().filter(x => x.tipo === 'evento' && num(x.precioHora) && (!so || x.sonido === so)).sort((p, q) => (q.fecha || '').localeCompare(p.fecha || ''))[0];
   abrir(a ? 'Editar fecha' : 'Agendar fecha', `
   <form id="fa" data-manual="${manual ? 1 : 0}">
-    <div class="row"><label class="f"><span>Fecha</span><input type="date" name="fecha" value="${esc(v.fecha)}" required></label><label class="f"><span>Hora de inicio</span><input type="time" name="hora" value="${esc(v.hora)}"></label></div>
-    <div class="row"><label class="f"><span>¿Cuántas horas?</span><input name="horas" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(v.horas)}" placeholder="0"></label><div class="f"><span class="lbl" style="display:block;margin:0 0 4px 2px">Termina</span><div class="tile" id="finAg" style="padding:11px 12px">—</div></div></div>
+    <div class="row"><label class="f"><span>Fecha (el día como lo cuentan)</span><input type="date" name="fecha" value="${esc(v.fecha)}" required></label><label class="f"><span>🔧 Instalación (opcional)</span><input type="time" name="instala" value="${esc(v.instala || '')}"></label></div>
+    <div class="row"><label class="f"><span>🎶 Hora de inicio</span><input type="time" name="hora" value="${esc(v.hora)}"></label><label class="f"><span>¿Cuántas horas?</span><input name="horas" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(v.horas)}" placeholder="0"></label></div>
+    <div class="tile" id="finAg" style="padding:10px 12px;margin:-2px 0 12px;font-size:14px">—</div>
     <div class="muted" id="choque" style="color:var(--accent);margin:-4px 2px 10px"></div>
     <label class="f"><span>Grupo</span><input name="grupo" list="dlga" value="${esc(v.grupo)}" autocomplete="off" placeholder="Ej. Los Herederos"><datalist id="dlga">${grupos.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
     <label class="f"><span>Evento / lugar</span><input name="lugar" value="${esc(v.lugar)}" placeholder="Ej. Boda en Tlajomulco"></label>
@@ -950,7 +1015,9 @@ function formAgenda(id, fechaPre) {
   const upd = () => {
     const h = num(f.horas.value), p = num(f.precioHora.value);
     if (f.dataset.manual !== '1' && (h || p)) f.total.value = h * p ? Math.round(h * p * 100) / 100 : '';
-    $('#finAg').textContent = finDe({ hora: f.hora.value, horas: h }) || '—';
+    { const t = { fecha: f.fecha.value || hoy(), instala: f.instala.value, hora: f.hora.value, horas: h };
+      $('#finAg').innerHTML = !t.hora && !t.instala ? '<span class="muted">Pon la hora de inicio (y la de instalación si aplica)</span>'
+        : `${t.instala ? `🔧 Instalación: <b>${diaCorto(t.fecha)} ${hora12(t.instala)}</b><br>` : ''}${t.hora ? `🎶 Toca: <b>${diaCorto(t.fecha, madrugada(t) ? 1 : 0)} ${esc(tocaTxt(t))}</b>${madrugada(t) ? '<br><span class="muted">Ya es madrugada del día siguiente, pero el evento cuenta como ' + diaCorto(t.fecha) + '.</span>' : ''}` : ''}`; }
     $('#antDeA').style.display = num(f.anticipo.value) ? '' : 'none';
     const otros = agenda().filter(x => x.fecha === f.fecha.value && x.id !== id && x.estado !== 'cancelado');
     $('#choque').textContent = otros.length ? `⚠️ Ese día ya hay: ${otros.map(x => (x.grupo || x.lugar || 'evento') + (x.hora ? ' ' + hora12(x.hora) : '') + (x.quien ? ' (' + nom(x.quien) + ')' : '')).join(', ')}` : '';
@@ -966,7 +1033,7 @@ function formAgenda(id, fechaPre) {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f));
     if (!d.grupo.trim() && !d.lugar.trim()) { toast('Pon al menos el grupo o el evento'); return; }
     if ($('#choque').textContent && !confirmar('choque', 'Ese día ya hay algo agendado. Toca Agendar otra vez para guardar de todos modos')) return;
-    const ag = Object.assign({}, a || {}, { id: a ? a.id : uid(), fecha: d.fecha, hora: d.hora, horas: num(d.horas), grupo: d.grupo.trim(), lugar: d.lugar.trim(), ubicacion: d.ubicacion.trim(), sonido: d.sonido || '', quien: d.quien, color: d.color || 'rojo', precioHora: num(d.precioHora), total: num(d.total), anticipo: num(d.anticipo), anticipoDe: num(d.anticipo) ? d.anticipoDe : '', cliente: d.cliente.trim(), telCliente: d.telCliente.trim(), notas: d.notas.trim() });
+    const ag = Object.assign({}, a || {}, { id: a ? a.id : uid(), fecha: d.fecha, instala: d.instala || '', hora: d.hora, horas: num(d.horas), grupo: d.grupo.trim(), lugar: d.lugar.trim(), ubicacion: d.ubicacion.trim(), sonido: d.sonido || '', quien: d.quien, color: d.color || 'rojo', precioHora: num(d.precioHora), total: num(d.total), anticipo: num(d.anticipo), anticipoDe: num(d.anticipo) ? d.anticipoDe : '', cliente: d.cliente.trim(), telCliente: d.telCliente.trim(), notas: d.notas.trim() });
     const g = guardarAg(ag);
     abrir('Agendado ✅', `<div class="resumen" style="grid-template-columns:1fr"><span style="white-space:pre-wrap;font-size:13px">${esc(textoAg(g))}</span></div>
     <div class="btns">${botonesCal(g.id)}
@@ -977,7 +1044,7 @@ function formAgenda(id, fechaPre) {
 function detalleAg(id) {
   const a = agenda().find(x => x.id === id); if (!a) return;
   const ev = a.eventoId && movs().find(x => x.id === a.eventoId);
-  const rows = [['Fecha', fechaLarga(a.fecha)], ['Horario', horarioAg(a)], ['Grupo', a.grupo], ['Evento', a.lugar], ['Sonido', a.sonido || '—'], ['Va', a.quien ? nom(a.quien) : 'Sin asignar'],
+  const rows = [['Fecha', fechaLarga(a.fecha)], ...(a.instala ? [['🔧 Instalación', diaCorto(a.fecha) + ' ' + hora12(a.instala)]] : []), ['🎶 Toca', (a.hora && a.instala ? diaCorto(a.fecha, madrugada(a) ? 1 : 0) + ' ' : '') + tocaTxt(a)], ['Grupo', a.grupo], ['Evento', a.lugar], ['Sonido', a.sonido || '—'], ['Va', a.quien ? nom(a.quien) : 'Sin asignar'],
     ['Acordado', totalAg(a) ? money(totalAg(a)) : '—']].concat(num(a.anticipo) ? [['Anticipo', money(num(a.anticipo)) + ' (' + nom(a.anticipoDe) + ')'], ['Falta cobrar', money(totalAg(a) - num(a.anticipo))]] : [])
     .concat(a.cliente || a.telCliente ? [['Cliente', [a.cliente, a.telCliente].filter(Boolean).join(' · ')]] : []).concat(a.notas ? [['Notas', a.notas]] : []).concat(a.por ? [['Agendó', nom(a.por)]] : []);
   const est = a.estado === 'hecho' ? '<div class="lockb">✅ Ya se hizo y está registrado en la bitácora</div>' : a.estado === 'cancelado' ? '<div class="lockb">❌ Cancelado</div>' : '';
