@@ -435,7 +435,7 @@ async function conectarNube() {
     FB.pres = d => S.me && S._amarrado ? fs.setDoc(fs.doc(colPres, S.me), Object.assign({ correo: S.user ? S.user.email : '', disp: dispositivo() }, d), { merge: true }).catch(() => { }) : Promise.resolve();
     fs.onSnapshot(colPres, snap => { snap.docs.forEach(d => { S.pres[d.id] = d.data(); }); if (S.tab === 'chat') pintarChat(); else if (S.tab !== 'ajustes' || !document.activeElement || document.activeElement.tagName !== 'INPUT') render(); }, () => { });
     latido();
-    fs.onSnapshot(ajDoc, s => {
+    fs.onSnapshot(ajDoc, { includeMetadataChanges: true }, s => {
       if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); ajPrev = JSON.parse(JSON.stringify(S.aj)); store('ag_aj', S.aj); if (!s.metadata.fromCache) amarrarCuenta(); render(); revisarAvisos(); }
       else if (!s.metadata.fromCache) { FB.saveAj(limpiar(S.aj)).catch(() => { }); amarrarCuenta(); }
     }, errorNube);
@@ -999,7 +999,7 @@ service cloud.firestore {
       ${esAdmin() ? `<label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>` : ''}
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.4 · candado: ${txtCandado()}</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.4.1 · candado: ${txtCandado()}</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
