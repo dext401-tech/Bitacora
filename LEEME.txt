@@ -1,0 +1,8 @@
+BITACORA AUDIO GALLARDO - como subirla
+1) GitHub: crea un repo nuevo (ej. "bitacora"), publico.
+2) Sube TODOS los archivos de este zip a la raiz del repo (Add file > Upload files).
+3) Settings > Pages > Source: "Deploy from a branch", rama main, carpeta / (root) > Save.
+4) En 1-2 min queda en: https://TU-USUARIO.github.io/bitacora/
+5) Abrela en Chrome del cel > menu (3 puntitos) > "Agregar a pantalla principal".
+6) Ajustes > Nube compartida > sigue los pasos de Firebase (una sola vez).
+7) Ajustes > "Mandar link a mi socio por WhatsApp". Aaron lo abre y queda conectado.

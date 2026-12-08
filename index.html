@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="es-MX">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#121212">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Bitácora Audio Gallardo</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+:root{
+  color-scheme: dark;
+  --bg:#121212; --surface-1:#1c1c1c; --surface-2:#262626; --line:#333;
+  --text-primary:#efefef; --text-secondary:#9c9c9c;
+  --series-1:#338ced; --series-2:#e76624;
+  --accent:#f2a600; --good:#0aac23; --bad:#eb6263;
+  --r:14px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:rgba(18,18,18,.94);backdrop-filter:blur(8px);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+header h1{font-size:17px;margin:0;flex:1;letter-spacing:.2px}
+header h1 small{display:block;font-size:11px;color:var(--text-secondary);font-weight:500}
+.nube{font-size:12px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;background:var(--surface-2);padding:5px 10px;border-radius:99px;border:0;font-family:inherit}
+.dot{width:8px;height:8px;border-radius:50%;background:#777}
+.dot.ok{background:var(--good)} .dot.err{background:var(--bad)} .dot.wait{background:var(--accent)}
+main{padding:14px;max-width:640px;margin:0 auto}
+.card{background:var(--surface-1);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.card h2{font-size:14px;margin:0 0 10px;color:var(--text-secondary);font-weight:600}
+.lbl{font-size:12px;color:var(--text-secondary)}
+.big{font-size:22px;font-weight:700;margin:4px 0 10px}
+.row{display:flex;gap:10px}
+.row>*{flex:1;min-width:0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--surface-2);border-radius:12px;padding:10px 12px}
+.tile .v{font-size:18px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.who{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
+.sw{width:10px;height:10px;border-radius:3px;display:inline-block}
+.btn{appearance:none;border:0;border-radius:12px;padding:12px 14px;font:600 15px inherit;font-family:inherit;background:var(--surface-2);color:var(--text-primary);width:100%;cursor:pointer}
+.btn.pri{background:var(--accent);color:#1a1200}
+.btn.wa{background:#1f8f4e;color:#fff}
+.btn.del{background:#4a1f1f;color:#ffb3b3}
+.btn.sm{padding:8px 12px;font-size:13px;width:auto}
+.btns{display:grid;gap:8px;margin-top:10px}
+.chips{display:flex;gap:6px;overflow-x:auto;margin:0 0 12px;padding-bottom:2px}
+.chip{border:1px solid var(--line);background:var(--surface-1);color:var(--text-secondary);border-radius:99px;padding:7px 12px;font:600 13px inherit;font-family:inherit;white-space:nowrap}
+.chip.on{background:var(--text-primary);color:#111;border-color:var(--text-primary)}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:#181818;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;padding:6px 6px calc(6px + env(safe-area-inset-bottom))}
+nav button{background:none;border:0;color:var(--text-secondary);font:600 11px inherit;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 10px;min-width:64px}
+nav button .i{font-size:20px;line-height:1}
+nav button.on{color:var(--text-primary)}
+nav .add{background:var(--accent);color:#1a1200;width:54px;height:54px;border-radius:50%;font-size:30px;font-weight:400;margin-top:-26px;box-shadow:0 4px 14px rgba(0,0,0,.5);min-width:0;justify-content:center;padding:0}
+/* lista */
+.mes{display:flex;justify-content:space-between;font-size:12px;color:var(--text-secondary);margin:16px 4px 6px;text-transform:capitalize}
+.item{display:flex;gap:12px;align-items:center;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:6px;width:100%;text-align:left;color:inherit;font-family:inherit}
+.item .ic{width:36px;height:36px;border-radius:10px;background:var(--surface-2);display:grid;place-items:center;font-size:18px;flex:none}
+.item .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .s{font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .m{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums;text-align:right;flex:none}
+.item .m small{display:block;font-size:11px;color:var(--text-secondary);font-weight:500}
+input,select,textarea{width:100%;background:var(--surface-2);border:1px solid var(--line);color:var(--text-primary);border-radius:10px;padding:11px 12px;font:16px inherit;font-family:inherit}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px}
+label.f{display:block;margin-bottom:10px}
+label.f>span{display:block;font-size:12px;color:var(--text-secondary);margin:0 0 4px 2px}
+.seg{display:flex;background:var(--surface-2);border-radius:10px;padding:3px;gap:3px}
+.seg label{flex:1;text-align:center}
+.seg input{display:none}
+.seg span{display:block;padding:9px 4px;border-radius:8px;font-weight:600;font-size:14px;color:var(--text-secondary)}
+.seg input:checked+span{background:var(--text-primary);color:#111}
+.sec{font-size:12px;font-weight:700;color:var(--accent);text-transform:uppercase;letter-spacing:.6px;margin:16px 0 8px}
+.resumen{background:var(--surface-2);border-radius:12px;padding:12px;display:grid;grid-template-columns:1fr auto;gap:4px 10px;font-variant-numeric:tabular-nums}
+.resumen b{text-align:right}
+/* sheet */
+#sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.6);display:none;align-items:flex-end;justify-content:center}
+#sheet.on{display:flex}
+#sheet .in{background:#181818;width:100%;max-width:640px;max-height:94vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+#sheet .top{display:flex;align-items:center;margin-bottom:12px}
+#sheet .top h3{flex:1;margin:0;font-size:18px}
+.x{background:var(--surface-2);border:0;color:var(--text-primary);width:34px;height:34px;border-radius:50%;font-size:18px}
+#toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#eee;color:#111;padding:10px 16px;border-radius:99px;font-weight:600;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+/* charts */
+.hbar{display:grid;grid-template-columns:minmax(70px,34%) 1fr auto;gap:8px;align-items:center;margin:7px 0;font-size:13px}
+.hbar .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary)}
+.hbar .tr{height:14px;background:transparent}
+.hbar .b{height:14px;background:var(--series-1);border-radius:0 4px 4px 0;min-width:2px}
+.hbar .v{font-variant-numeric:tabular-nums;font-weight:600}
+svg text{fill:var(--text-secondary);font-size:10px;font-family:inherit}
+#tip{position:fixed;z-index:40;background:#eee;color:#111;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:600;pointer-events:none;display:none;white-space:nowrap}
+.empty{text-align:center;padding:30px 10px;color:var(--text-secondary)}
+.empty .e{font-size:42px}
+details{background:var(--surface-2);border-radius:10px;padding:10px 12px;margin:8px 0}
+details summary{font-weight:600;cursor:pointer}
+details ol{padding-left:18px;margin:8px 0;color:#ddd}
+details li{margin-bottom:6px}
+pre{background:#0c0c0c;border-radius:8px;padding:10px;overflow:auto;font-size:11px;color:#cfe}
+.lockb{background:var(--surface-2);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.lockb.open{outline:1px solid var(--accent)}
+.warn{font-size:12px;color:var(--accent);margin:6px 2px}
+.muted{color:var(--text-secondary);font-size:13px}
+.det{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+.det div:nth-child(odd){color:var(--text-secondary)}
+.det div:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<header>
+  <h1>🔊 Audio Gallardo<small id="sub">Bitácora de eventos</small></h1>
+  <button class="nube" id="nubeBtn"><span class="dot" id="nubeDot"></span><span id="nubeTxt">Solo este cel</span></button>
+</header>
+<main id="view"></main>
+<nav>
+  <button data-tab="inicio" class="on"><span class="i">📊</span>Inicio</button>
+  <button data-tab="historial"><span class="i">📋</span>Historial</button>
+  <button class="add" id="addBtn" aria-label="Agregar">+</button>
+  <button data-tab="ajustes"><span class="i">⚙️</span>Ajustes</button>
+</nav>
+<div id="sheet"><div class="in" id="sheetIn"></div></div>
+<div id="toast"></div>
+<div id="tip"></div>
+
+<script>
+/* ================= utilidades ================= */
+const $ = s => document.querySelector(s);
+const num = v => { const n = parseFloat(String(v ?? '').replace(/[^0-9.\-]/g, '')); return isFinite(n) ? n : 0; };
+const money = n => (n < -0.5 ? '-' : '') + '$' + Math.abs(Math.round(n)).toLocaleString('es-MX');
+const moneyK = n => { const a = Math.abs(n); const s = n < 0 ? '-' : ''; return a >= 1000 ? s + '$' + (a / 1000).toFixed(a >= 10000 ? 0 : 1).replace('.0', '') + 'k' : s + '$' + Math.round(a); };
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const pad = n => String(n).padStart(2, '0');
+const hoy = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const MESES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+function fechaLarga(s) { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d); return `${DIAS[dt.getDay()]} ${d} ${MESES[m - 1]} ${y}`; }
+function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2400); }
+const b64e = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); };
+
+/* ================= candado ================= */
+const CANDADO_MIN = 10, CANDADO = CANDADO_MIN * 60000;
+const creadoDe = m => m.creadoMs || m.actualizado || 0;
+const restante = m => creadoDe(m) + CANDADO - Date.now();
+const cerrado = m => restante(m) <= 0;
+const fmtRest = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + pad(t % 60); };
+const valorCorr = m => num(m.monto) * (m.signo === '-' ? -1 : 1);
+
+/* ================= estado ================= */
+const S = {
+  local: load('ag_movs', []),          // datos guardados solo en este cel
+  nubeMovs: load('ag_movs_nube', []),  // copia de lo que hay en la nube
+  aj: Object.assign({ a: 'Moises', b: 'Aaron', pctA: 50 }, load('ag_aj', {})),
+  me: localStorage.getItem('ag_me') || '',
+  tel: localStorage.getItem('ag_tel') || '',
+  cloud: load('ag_cloud', null),
+  estado: 'local', estadoMsg: '',
+  tab: 'inicio', periodo: 'mes', filtro: ''
+};
+const movs = () => S.cloud ? S.nubeMovs : S.local;
+const nom = k => S.aj[k] || (k === 'a' ? 'Socio A' : 'Socio B');
+const otro = k => k === 'a' ? 'b' : 'a';
+const COLOR = { a: 'var(--series-1)', b: 'var(--series-2)' };
+
+/* ================= cálculos ================= */
+function gastosEvento(m) { return num(m.gasolina) + num(m.staff) + num(m.comida) + num(m.otros); }
+function montoMov(m) { return m.tipo === 'evento' ? num(m.cobrado) - gastosEvento(m) : m.tipo === 'gasto' ? -num(m.monto) : m.tipo === 'correccion' ? valorCorr(m) : num(m.monto); }
+
+// Balance de todo el historial: cuánto se ha quedado cada quien vs. cuánto le toca
+function balance(list) {
+  const held = { a: 0, b: 0 }; let ingreso = 0, gastos = 0;
+  for (const m of list) {
+    if (m.tipo === 'evento') {
+      const c = num(m.cobrado), g = gastosEvento(m);
+      ingreso += c; gastos += g;
+      held[m.cobro || m.fue || 'a'] += c;
+      held[m.pago || m.fue || 'a'] -= g;
+    } else if (m.tipo === 'gasto') {
+      gastos += num(m.monto); held[m.pago || 'a'] -= num(m.monto);
+    } else if (m.tipo === 'pago') {
+      held[m.de] -= num(m.monto); held[m.a] += num(m.monto);
+    } else if (m.tipo === 'correccion') {
+      const v = valorCorr(m); if (v >= 0) ingreso += v; else gastos -= v; held[m.quien || 'a'] += v;
+    }
+  }
+  const neta = ingreso - gastos;
+  const pctA = Math.min(100, Math.max(0, num(S.aj.pctA)));
+  const toca = { a: neta * pctA / 100, b: neta * (100 - pctA) / 100 };
+  const difA = held.a - toca.a; // >0: A trae de más
+  let debe = null;
+  if (Math.abs(difA) >= 1) debe = difA > 0 ? { de: 'a', a: 'b', monto: difA } : { de: 'b', a: 'a', monto: -difA };
+  return { held, toca, neta, ingreso, gastos, debe };
+}
+
+function rango(p) {
+  const d = new Date(); const y = d.getFullYear(), m = d.getMonth();
+  if (p === 'mes') return [`${y}-${pad(m + 1)}-01`, '9999'];
+  if (p === '3m') { const s = new Date(y, m - 2, 1); return [`${s.getFullYear()}-${pad(s.getMonth() + 1)}-01`, '9999']; }
+  if (p === 'anio') return [`${y}-01-01`, '9999'];
+  return ['0000', '9999'];
+}
+function stats(list) {
+  const r = { ingreso: 0, gastos: 0, eventos: 0, horas: 0, cat: { Gasolina: 0, Staff: 0, 'Comida / cena': 0, 'Otros del evento': 0, 'Gastos generales': 0, 'Correcciones': 0 }, grupos: {}, porSocio: { a: 0, b: 0 } };
+  for (const m of list) {
+    if (m.tipo === 'evento') {
+      r.eventos++; r.horas += num(m.horas); r.ingreso += num(m.cobrado);
+      r.cat.Gasolina += num(m.gasolina); r.cat.Staff += num(m.staff); r.cat['Comida / cena'] += num(m.comida); r.cat['Otros del evento'] += num(m.otros);
+      r.gastos += gastosEvento(m);
+      const g = (m.grupo || 'Sin grupo').trim(); r.grupos[g] = (r.grupos[g] || 0) + num(m.cobrado);
+      r.porSocio[m.fue || 'a']++;
+    } else if (m.tipo === 'gasto') { r.gastos += num(m.monto); r.cat['Gastos generales'] += num(m.monto); }
+    else if (m.tipo === 'correccion') { const v = valorCorr(m); if (v >= 0) r.ingreso += v; else { r.gastos -= v; r.cat['Correcciones'] -= v; } }
+  }
+  r.neta = r.ingreso - r.gastos; return r;
+}
+
+/* ================= guardar / borrar ================= */
+let FB = null; // funciones de la nube cuando está conectada
+function limpiar(m) { return JSON.parse(JSON.stringify(m)); }
+function guardar(m) {
+  m = limpiar(m); delete m.creado;
+  const lista = S.cloud ? S.nubeMovs : S.local;
+  const prev = lista.find(x => x.id === m.id);
+  if (prev && cerrado(prev)) { toast(`🔒 Ya pasaron ${CANDADO_MIN} minutos, ya no se puede cambiar`); return null; }
+  m.actualizado = Date.now(); if (!m.por) m.por = S.me || 'a';
+  m.creadoMs = prev ? creadoDe(prev) : Date.now();
+  if (prev) lista[lista.indexOf(prev)] = m; else lista.push(m);
+  if (S.cloud) {
+    store('ag_movs_nube', S.nubeMovs);
+    if (FB) FB.save(m, !prev).catch(errEscritura); else toast('Sin conexión a la nube todavía; se guardó en el cel');
+  } else store('ag_movs', S.local);
+  render(); return m;
+}
+function errEscritura(e) {
+  if (e && e.code === 'permission-denied') toast(`🔒 No se guardó: ya pasaron los ${CANDADO_MIN} min (o faltan las reglas nuevas en Firebase)`);
+  else errorNube(e);
+}
+function borrar(id) {
+  const m = movs().find(x => x.id === id);
+  if (m && cerrado(m)) { toast('🔒 Ya no se puede borrar'); return false; }
+  if (S.cloud) { S.nubeMovs = S.nubeMovs.filter(x => x.id !== id); store('ag_movs_nube', S.nubeMovs); if (FB) FB.del(id).catch(errEscritura); }
+  else { S.local = S.local.filter(x => x.id !== id); store('ag_movs', S.local); }
+  render(); return true;
+}
+function guardarAjustes() {
+  store('ag_aj', S.aj);
+  if (S.cloud && FB) FB.saveAj(limpiar(S.aj)).catch(e => errorNube(e));
+}
+
+/* ================= nube (Firebase Firestore) ================= */
+const FBV = '10.12.2';
+function setEstado(e, msg) { S.estado = e; S.estadoMsg = msg || ''; pintarNube(); }
+function pintarNube() {
+  const dot = $('#nubeDot'), t = $('#nubeTxt');
+  dot.className = 'dot' + (S.estado === 'ok' ? ' ok' : S.estado === 'error' ? ' err' : S.estado === 'wait' ? ' wait' : '');
+  t.textContent = S.estado === 'ok' ? 'En la nube' : S.estado === 'error' ? 'Error nube' : S.estado === 'wait' ? 'Conectando…' : 'Solo este cel';
+}
+function errorNube(e) {
+  console.error(e);
+  const code = (e && e.code) || '';
+  setEstado('error', code === 'permission-denied' ? 'Firebase negó el acceso: revisa que pegaste las reglas (paso 5).' : 'No se pudo conectar: ' + (e.message || e));
+  if (S.tab === 'ajustes') render();
+}
+async function conectarNube() {
+  if (!S.cloud) return;
+  setEstado('wait');
+  try {
+    const appM = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app.js`);
+    const fs = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-firestore.js`);
+    const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(S.cloud.config);
+    let db;
+    try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
+    catch (e) { db = fs.getFirestore(app); }
+    const col = fs.collection(db, 'negocios', S.cloud.code, 'movimientos');
+    const ajDoc = fs.doc(db, 'negocios', S.cloud.code, 'ajustes', 'general');
+    FB = {
+      save: (m, nuevo) => {
+        const d = Object.assign({}, m); delete d.creadoMs; delete d.creado;
+        if (nuevo) { d.creado = fs.serverTimestamp(); return fs.setDoc(fs.doc(col, m.id), d); }
+        return fs.updateDoc(fs.doc(col, m.id), d);
+      },
+      del: id => fs.deleteDoc(fs.doc(col, id)),
+      saveAj: aj => fs.setDoc(ajDoc, aj)
+    };
+    fs.onSnapshot(col, { includeMetadataChanges: false }, snap => {
+      S.nubeMovs = snap.docs.map(d => {
+        const x = d.data({ serverTimestamps: 'estimate' }); const c = x.creado; delete x.creado;
+        x.creadoMs = c && c.toMillis ? c.toMillis() : (x.actualizado || Date.now()); x.id = d.id; return x;
+      });
+      store('ag_movs_nube', S.nubeMovs);
+      if (!snap.metadata.fromCache) setEstado('ok');
+      render();
+    }, errorNube);
+    fs.onSnapshot(ajDoc, s => {
+      if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); store('ag_aj', S.aj); render(); }
+      else if (!s.metadata.fromCache) FB.saveAj(limpiar(S.aj)).catch(() => { });
+    }, errorNube);
+  } catch (e) { errorNube(e); }
+}
+function parseConfig(txt) {
+  const cfg = {}; const re = /(apiKey|authDomain|projectId|storageBucket|messagingSenderId|appId|measurementId)\s*["']?\s*:\s*["']([^"']+)["']/g;
+  let m; while ((m = re.exec(txt))) cfg[m[1]] = m[2];
+  return cfg.apiKey && cfg.projectId && cfg.appId ? cfg : null;
+}
+function nuevoCodigo() { const a = new Uint8Array(18); crypto.getRandomValues(a); return 'ag' + Array.from(a, x => x.toString(36).padStart(2, '0')).join('').slice(0, 30); }
+function linkSocio() {
+  const base = location.origin + location.pathname;
+  return base + '#conectar=' + b64e(JSON.stringify({ c: S.cloud.config, k: S.cloud.code, aj: S.aj }));
+}
+function leerHash() {
+  const h = location.hash;
+  if (!h.startsWith('#conectar=')) return false;
+  try {
+    const d = JSON.parse(b64d(h.slice(10)));
+    if (d.c && d.k) { S.cloud = { config: d.c, code: d.k }; store('ag_cloud', S.cloud); if (d.aj) { S.aj = Object.assign(S.aj, d.aj); store('ag_aj', S.aj); } }
+    history.replaceState(null, '', location.pathname);
+    return true;
+  } catch (e) { toast('El link de conexión está incompleto'); return false; }
+}
+
+/* ================= WhatsApp ================= */
+function waUrl(text) { const t = (S.tel || '').replace(/\D/g, ''); return (t ? 'https://wa.me/' + t : 'https://wa.me/') + '?text=' + encodeURIComponent(text); }
+function lineaBalance() {
+  const b = balance(movs());
+  return b.debe ? `📊 *Saldo:* ${nom(b.debe.de)} le pasa ${money(b.debe.monto)} a ${nom(b.debe.a)} para quedar parejos` : '📊 *Saldo:* están parejos ✅';
+}
+function textoMov(m) {
+  const L = [];
+  if (m.tipo === 'evento') {
+    L.push('🔊 *AUDIO GALLARDO · Evento*');
+    L.push('📅 ' + fechaLarga(m.fecha));
+    if (m.grupo) L.push('🎤 Grupo: ' + m.grupo);
+    if (m.lugar) L.push('📍 Evento: ' + m.lugar);
+    L.push('👤 Fue: ' + nom(m.fue));
+    if (num(m.horas)) L.push(`⏱️ ${num(m.horas)} h × ${money(num(m.precioHora))} = *${money(num(m.cobrado))}*`); else L.push(`💵 Cobrado: *${money(num(m.cobrado))}*`);
+    if (num(m.gasolina)) L.push('⛽ Gasolina: ' + money(num(m.gasolina)));
+    if (num(m.staff)) L.push('👷 Staff: ' + money(num(m.staff)));
+    if (num(m.comida)) L.push('🍔 Comida/cena: ' + money(num(m.comida)));
+    if (num(m.otros)) L.push('🧾 Otros: ' + money(num(m.otros)));
+    L.push(`✅ *Ganancia: ${money(montoMov(m))}*`);
+    L.push(`💰 El dinero lo tiene: ${nom(m.cobro)}` + (m.pago !== m.cobro ? ` · gastos los pagó ${nom(m.pago)}` : ''));
+    if (m.notas) L.push('📝 ' + m.notas);
+  } else if (m.tipo === 'gasto') {
+    L.push('🧾 *AUDIO GALLARDO · Gasto*');
+    L.push('📅 ' + fechaLarga(m.fecha));
+    L.push(`${m.concepto || 'Gasto'}: *${money(num(m.monto))}*`);
+    L.push('Lo pagó: ' + nom(m.pago));
+    if (m.notas) L.push('📝 ' + m.notas);
+  } else if (m.tipo === 'correccion') {
+    const ref = m.refId && movs().find(x => x.id === m.refId);
+    L.push('✏️ *AUDIO GALLARDO · Corrección*');
+    L.push('📅 ' + fechaLarga(m.fecha));
+    if (ref) L.push('Del evento: ' + [ref.grupo, ref.lugar].filter(Boolean).join(' · ') + ' (' + fechaLarga(ref.fecha) + ')');
+    L.push(`${m.concepto}: *${valorCorr(m) >= 0 ? '+' : ''}${money(valorCorr(m))}*`);
+    L.push((valorCorr(m) >= 0 ? 'Ese dinero lo tiene: ' : 'Ese dinero lo puso: ') + nom(m.quien));
+  } else {
+    L.push('🤝 *AUDIO GALLARDO · Pago entre socios*');
+    L.push('📅 ' + fechaLarga(m.fecha));
+    L.push(`${nom(m.de)} le pasó *${money(num(m.monto))}* a ${nom(m.a)}`);
+    if (m.notas) L.push('📝 ' + m.notas);
+  }
+  L.push(''); L.push(lineaBalance());
+  return L.join('\n');
+}
+function textoResumen() {
+  const [ini] = rango(S.periodo); const lst = movs().filter(m => m.fecha >= ini);
+  const s = stats(lst); const P = { mes: 'este mes', '3m': 'últimos 3 meses', anio: 'este año', todo: 'todo el historial' }[S.periodo];
+  return ['🔊 *AUDIO GALLARDO · Resumen ' + P + '*',
+    `🎤 Eventos: ${s.eventos} (${s.horas} h)`,
+    `💵 Cobrado: ${money(s.ingreso)}`,
+    `🧾 Gastos: ${money(s.gastos)}`,
+    `✅ *Ganancia: ${money(s.neta)}*`, '', lineaBalance()].join('\n');
+}
+
+/* ================= gráficas ================= */
+function chartMeses(list) {
+  const d = new Date(); const ms = [];
+  for (let i = 5; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); ms.push({ k: x.getFullYear() + '-' + pad(x.getMonth() + 1), l: MESES[x.getMonth()], y: x.getFullYear(), m: x.getMonth(), v: 0 }); }
+  for (const m of list) { const k = (m.fecha || '').slice(0, 7); const o = ms.find(z => z.k === k); if (o && m.tipo !== 'pago') o.v += montoMov(m); }
+  const W = 340, H = 170, L = 40, B = 22, T = 10, pw = W - L - 6, ph = H - B - T;
+  let max = Math.max(0, ...ms.map(o => o.v)), min = Math.min(0, ...ms.map(o => o.v));
+  if (max === min) max = 1000;
+  const step = niceStep((max - min) / 3); max = Math.ceil(max / step) * step; min = Math.floor(min / step) * step;
+  const y = v => T + ph * (max - v) / (max - min);
+  let g = '';
+  for (let v = min; v <= max + 0.1; v += step) g += `<line x1="${L}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#555' : '#2a2a2a'}" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${moneyK(v)}</text>`;
+  const bw = pw / ms.length, w = Math.min(28, bw * 0.55);
+  ms.forEach((o, i) => {
+    const cx = L + bw * i + bw / 2, x = cx - w / 2, y0 = y(0), y1 = y(o.v), h = Math.abs(y1 - y0);
+    if (h > 0.5) g += `<path d="${barPath(x, Math.min(y0, y1), w, h, o.v >= 0)}" fill="var(--series-1)"/>`;
+    g += `<rect x="${L + bw * i}" y="${T}" width="${bw}" height="${ph + B}" fill="transparent" data-tip="${esc(MESES_L[o.m] + ' ' + o.y + ': ' + money(o.v))}"/>`;
+    g += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${o.l}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Ganancia neta por mes">${g}</svg>`;
+}
+function niceStep(raw) { const p = Math.pow(10, Math.floor(Math.log10(Math.max(raw, 1)))); for (const k of [1, 2, 2.5, 5, 10]) if (k * p >= raw) return k * p; return 10 * p; }
+function barPath(x, y, w, h, up) { const r = Math.min(4, w / 2, h); return up
+  ? `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`
+  : `M${x},${y}V${y + h - r}Q${x},${y + h} ${x + r},${y + h}H${x + w - r}Q${x + w},${y + h} ${x + w},${y + h - r}V${y}Z`; }
+function hbars(obj, top) {
+  let arr = Object.entries(obj).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+  if (top && arr.length > top) { const rest = arr.slice(top).reduce((s, [, v]) => s + v, 0); arr = arr.slice(0, top); arr.push(['Otros', rest]); }
+  if (!arr.length) return '<div class="muted">Sin datos en este periodo</div>';
+  const max = arr[0][1];
+  return arr.map(([n, v]) => `<div class="hbar"><div class="n">${esc(n)}</div><div class="tr"><div class="b" style="width:${Math.max(1, v / max * 100)}%"></div></div><div class="v">${money(v)}</div></div>`).join('');
+}
+
+/* ================= vistas ================= */
+function render() {
+  document.querySelectorAll('nav [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
+  $('#sub').textContent = S.me ? 'Este cel: ' + nom(S.me) : 'Bitácora de eventos';
+  const v = $('#view');
+  if (S.tab === 'inicio') v.innerHTML = vInicio();
+  else if (S.tab === 'historial') v.innerHTML = vHistorial();
+  else v.innerHTML = vAjustes();
+  pintarNube();
+}
+
+function vInicio() {
+  const all = movs();
+  if (!all.length) return `<div class="card empty"><div class="e">🎛️</div><p><b>Aún no hay eventos</b></p><p class="muted">Registra el primero con el botón <b>+</b>.<br>Si Aaron ya tiene la app, conéctense a la nube en Ajustes para ver lo mismo.</p><div class="btns"><button class="btn pri" onclick="formEvento()">Registrar evento</button></div></div>`;
+  const b = balance(all);
+  const [ini] = rango(S.periodo); const lst = all.filter(m => (m.fecha || '') >= ini); const s = stats(lst);
+  const socio = k => `<div class="tile"><div class="who"><span class="sw" style="background:${COLOR[k]}"></span>${esc(nom(k))}</div>
+      <div class="lbl" style="margin-top:6px">Le toca (${k === 'a' ? num(S.aj.pctA) : 100 - num(S.aj.pctA)}%)</div><div class="v">${money(b.toca[k])}</div>
+      <div class="lbl" style="margin-top:4px">Se ha quedado</div><div class="v">${money(b.held[k])}</div></div>`;
+  return `
+  <div class="card">
+    <div class="lbl">Para quedar parejos · todo el historial</div>
+    <div class="big">${b.debe ? `${esc(nom(b.debe.de))} le pasa ${money(b.debe.monto)} a ${esc(nom(b.debe.a))}` : 'Están parejos ✅'}</div>
+    <div class="grid2">${socio('a')}${socio('b')}</div>
+    ${b.debe ? `<div class="btns"><button class="btn" onclick="formPago(true)">🤝 Ya se pagó: registrar</button></div>` : ''}
+  </div>
+  <div class="chips">${[['mes', 'Este mes'], ['3m', '3 meses'], ['anio', 'Este año'], ['todo', 'Todo']].map(([k, l]) => `<button class="chip ${S.periodo === k ? 'on' : ''}" onclick="S.periodo='${k}';render()">${l}</button>`).join('')}</div>
+  <div class="grid2" style="margin-bottom:12px">
+    <div class="tile"><div class="lbl">Cobrado</div><div class="v">${money(s.ingreso)}</div></div>
+    <div class="tile"><div class="lbl">Gastos</div><div class="v">${money(s.gastos)}</div></div>
+    <div class="tile"><div class="lbl">Ganancia</div><div class="v">${money(s.neta)}</div></div>
+    <div class="tile"><div class="lbl">Eventos · horas</div><div class="v">${s.eventos} · ${s.horas} h</div><div class="lbl">${esc(nom('a'))} ${s.porSocio.a} · ${esc(nom('b'))} ${s.porSocio.b}</div></div>
+  </div>
+  <div class="card"><h2>Ganancia por mes (toca una barra)</h2>${chartMeses(all)}</div>
+  <div class="card"><h2>¿En qué se va el dinero?</h2>${hbars(s.cat)}</div>
+  <div class="card"><h2>Grupos que más dejan</h2>${hbars(s.grupos, 5)}</div>
+  <a class="btn wa" style="display:block;text-align:center;text-decoration:none" href="${waUrl(textoResumen())}" target="_blank">Mandar resumen por WhatsApp</a>`;
+}
+
+function vHistorial() {
+  const f = S.filtro.toLowerCase();
+  const lst = movs().filter(m => !f || [m.grupo, m.lugar, m.concepto, m.notas, nom(m.fue)].join(' ').toLowerCase().includes(f))
+    .sort((a, b) => (b.fecha || '').localeCompare(a.fecha || '') || (b.actualizado || 0) - (a.actualizado || 0));
+  let h = `<input type="search" placeholder="Buscar grupo, evento, nota…" value="${esc(S.filtro)}" oninput="S.filtro=this.value;clearTimeout(window._fq);window._fq=setTimeout(()=>{render();const i=document.querySelector('#view input');i.focus();i.setSelectionRange(i.value.length,i.value.length)},250)">`;
+  if (!lst.length) return h + '<div class="empty"><div class="e">📋</div>Nada por aquí todavía</div>';
+  let mesAct = '', tot = {};
+  for (const m of lst) { const k = (m.fecha || '').slice(0, 7); if (m.tipo !== 'pago') tot[k] = (tot[k] || 0) + montoMov(m); }
+  for (const m of lst) {
+    const k = (m.fecha || '').slice(0, 7);
+    if (k !== mesAct) { mesAct = k; const [y, mm] = k.split('-').map(Number); h += `<div class="mes"><span>${MESES_L[mm - 1] || ''} ${y || ''}</span><span>Ganancia ${money(tot[k] || 0)}</span></div>`; }
+    const d = fechaLarga(m.fecha).split(' ').slice(0, 3).join(' ');
+    let ic, t, s, mo, sm;
+    if (m.tipo === 'evento') { ic = '🎤'; t = m.grupo || m.lugar || 'Evento'; s = `${d} · ${m.lugar && m.grupo ? m.lugar + ' · ' : ''}fue ${nom(m.fue)}`; mo = money(montoMov(m)); sm = 'cobró ' + money(num(m.cobrado)); }
+    else if (m.tipo === 'gasto') { ic = '🧾'; t = m.concepto || 'Gasto'; s = `${d} · pagó ${nom(m.pago)}`; mo = money(-num(m.monto)); sm = 'gasto'; }
+    else if (m.tipo === 'correccion') { ic = '✏️'; t = 'Corrección: ' + (m.concepto || ''); s = `${d} · ${nom(m.quien)}`; mo = (valorCorr(m) >= 0 ? '+' : '') + money(valorCorr(m)); sm = 'corrección'; }
+    else { ic = '🤝'; t = 'Pago entre socios'; s = `${d} · ${nom(m.de)} → ${nom(m.a)}`; mo = money(num(m.monto)); sm = 'pago'; }
+    h += `<button class="item" onclick="detalle('${m.id}')"><div class="ic" style="box-shadow:inset 3px 0 0 ${COLOR[m.fue || m.pago || m.de || m.quien || 'a']}">${ic}</div><div style="min-width:0"><div class="t">${esc(t)}</div><div class="s">${cerrado(m) ? '' : '🔓 '}${esc(s)}</div></div><div class="m">${mo}<small>${sm}</small></div></button>`;
+  }
+  return h;
+}
+
+function seg(name, val) { return `<div class="seg">${['a', 'b'].map(k => `<label><input type="radio" name="${name}" value="${k}" ${val === k ? 'checked' : ''}><span>${esc(nom(k))}</span></label>`).join('')}</div>`; }
+
+function vAjustes() {
+  const conectado = !!S.cloud;
+  const reglas = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /negocios/{codigo}/movimientos/{id} {
+      allow read: if codigo.size() >= 20;
+      allow create: if codigo.size() >= 20
+        && request.resource.data.creado == request.time;
+      allow update: if codigo.size() >= 20
+        && request.time < resource.data.creado + duration.value(${CANDADO_MIN}, 'm')
+        && request.resource.data.creado == resource.data.creado;
+      allow delete: if codigo.size() >= 20
+        && request.time < resource.data.creado + duration.value(${CANDADO_MIN}, 'm');
+    }
+    match /negocios/{codigo}/ajustes/{id} {
+      allow read, write: if codigo.size() >= 20;
+    }
+  }
+}`;
+  const hosted = /^https?:/.test(location.protocol);
+  return `
+  <div class="card"><h2>Este celular</h2>
+    <label class="f"><span>¿De quién es este cel?</span>${seg('me', S.me)}</label>
+    <label class="f"><span>WhatsApp de tu socio (con 52, opcional)</span><input id="tel" inputmode="tel" placeholder="52 33 1234 5678" value="${esc(S.tel)}"></label>
+    <div class="muted">Si lo dejas vacío, WhatsApp te deja escoger el chat o grupo al mandar.</div>
+  </div>
+  <div class="card"><h2>Socios y reparto</h2>
+    <div class="row"><label class="f"><span>Socio A</span><input id="na" value="${esc(S.aj.a)}"></label><label class="f"><span>Socio B</span><input id="nb" value="${esc(S.aj.b)}"></label></div>
+    <label class="f"><span>% de la ganancia para ${esc(nom('a'))} (el resto es de ${esc(nom('b'))})</span><input id="pct" type="number" inputmode="decimal" min="0" max="100" value="${num(S.aj.pctA)}"></label>
+    <button class="btn pri" id="guardaAj">Guardar ajustes</button>
+  </div>
+  <div class="card"><h2>☁️ Nube compartida</h2>
+    ${conectado ? `
+      <div class="resumen"><span>Estado</span><b>${S.estado === 'ok' ? '🟢 Conectado' : S.estado === 'error' ? '🔴 Error' : '🟡 Conectando…'}</b><span>Proyecto</span><b>${esc(S.cloud.config.projectId)}</b><span>Registros</span><b>${S.nubeMovs.length}</b></div>
+      ${S.estadoMsg ? `<div class="warn">${esc(S.estadoMsg)}</div>` : ''}
+      <details><summary>Reglas de Firebase (con candado de ${CANDADO_MIN} min)</summary><p class="muted">Si las pegaste antes de esta versión, reemplázalas por estas en Firestore → Reglas → Publicar.</p><pre>${esc(reglas)}</pre><button class="btn sm" onclick="navigator.clipboard.writeText(document.querySelector('pre').textContent).then(()=>toast('Reglas copiadas'))">Copiar reglas</button></details>
+      <div class="btns">
+        <a class="btn wa" style="text-align:center;text-decoration:none" href="${hosted ? waUrl('🔊 Link de la bitácora de Audio Gallardo. Ábrelo en Chrome y luego "Agregar a pantalla principal":\n' + linkSocio()) : '#'}" target="_blank">Mandar link a mi socio por WhatsApp</a>
+        <button class="btn" onclick="navigator.clipboard.writeText(linkSocio()).then(()=>toast('Link copiado'))">Copiar link de conexión</button>
+        ${S.local.length ? `<button class="btn" onclick="subirLocales()">Subir ${S.local.length} registros que tenía solo en este cel</button>` : ''}
+        <button class="btn del" onclick="desconectar()">Desconectar este cel de la nube</button>
+      </div>
+      <div class="warn">⚠️ Quien tenga ese link puede ver y editar la bitácora. Mándalo solo a tu socio.</div>
+      ${!hosted ? '<div class="warn">Para que el link funcione, la app debe estar publicada en GitHub Pages.</div>' : ''}`
+    : `
+      <p class="muted">Ahorita todo se guarda solo en este cel. Conéctala a Firebase (gratis) una vez y tú y tu socio ven lo mismo en tiempo real, aunque no haya señal (se sincroniza al volver).</p>
+      <details><summary>Pasos (5 minutos, solo lo hace uno)</summary><ol>
+        <li>Entra a <b>console.firebase.google.com</b> con tu cuenta de Google → <b>Crear proyecto</b> (ej. "audio-gallardo"). Analytics: no hace falta.</li>
+        <li>Menú <b>Compilación → Firestore Database → Crear base de datos</b>. Ubicación: la que salga (ej. nam5). Modo: <b>producción</b>.</li>
+        <li>En la página de inicio del proyecto toca el ícono <b>&lt;/&gt;</b> (Web), ponle nombre y registra la app (sin Hosting).</li>
+        <li>Te muestra un código con <b>const firebaseConfig = {…}</b>. Cópialo completo y pégalo aquí abajo.</li>
+        <li>En Firestore → pestaña <b>Reglas</b>, borra lo que hay, pega estas reglas y dale <b>Publicar</b>:
+          <pre>${esc(reglas)}</pre><button class="btn sm" onclick="navigator.clipboard.writeText(document.querySelector('pre').textContent).then(()=>toast('Reglas copiadas'))">Copiar reglas</button></li>
+        <li>Conecta y luego manda el link a tu socio desde aquí mismo.</li>
+      </ol></details>
+      <label class="f"><span>Pega aquí el firebaseConfig</span><textarea id="cfg" rows="5" placeholder="const firebaseConfig = { apiKey: &quot;…&quot;, … }"></textarea></label>
+      <button class="btn pri" onclick="conectarDesdeForm()">Conectar a la nube</button>
+      ${S.estadoMsg ? `<div class="warn">${esc(S.estadoMsg)}</div>` : ''}`}
+  </div>
+  <div class="card"><h2>Respaldo</h2>
+    <div class="btns">
+      <button class="btn" onclick="exportarCSV()">Exportar a Excel (CSV)</button>
+      <button class="btn" onclick="exportarJSON()">Descargar respaldo</button>
+      <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
+    </div>
+  </div>
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v1.1 · candado de ${CANDADO_MIN} min</p>`;
+}
+
+/* ================= acciones de ajustes ================= */
+document.addEventListener('change', e => {
+  if (e.target.name === 'me' && S.tab === 'ajustes') { S.me = e.target.value; localStorage.setItem('ag_me', S.me); render(); toast('Listo, este cel es de ' + nom(S.me)); }
+  if (e.target.id === 'tel') { S.tel = e.target.value.trim(); localStorage.setItem('ag_tel', S.tel); toast('Número guardado'); }
+});
+document.addEventListener('click', e => {
+  if (e.target.id === 'guardaAj') {
+    const p = Math.min(100, Math.max(0, num($('#pct').value)));
+    if (p !== num(S.aj.pctA) && movs().length && !confirmar('pct', 'Cambiar el % recalcula TODO el historial. Toca Guardar otra vez para confirmar')) return;
+    S.aj = Object.assign({}, S.aj, { a: $('#na').value.trim() || 'Socio A', b: $('#nb').value.trim() || 'Socio B', pctA: p });
+    guardarAjustes(); render(); toast('Ajustes guardados');
+  }
+});
+function conectarDesdeForm() {
+  const cfg = parseConfig($('#cfg').value);
+  if (!cfg) { toast('No encontré apiKey, projectId y appId en lo que pegaste'); return; }
+  S.cloud = { config: cfg, code: nuevoCodigo() }; store('ag_cloud', S.cloud);
+  S.estadoMsg = ''; conectarNube().then(() => { if (S.local.length) subirLocales(true); });
+  render();
+}
+function subirLocales(silencio) {
+  if (!S.cloud) return;
+  const n = S.local.length;
+  for (const m of S.local) guardar(m);
+  S.local = []; store('ag_movs', S.local);
+  render(); if (!silencio || n) toast(n + ' registros subidos a la nube');
+}
+function desconectar() {
+  if (!confirmar('desc', 'Toca otra vez para desconectar')) return;
+  S.cloud = null; FB = null; localStorage.removeItem('ag_cloud'); setEstado('local'); render();
+  setTimeout(() => location.reload(), 300);
+}
+const _conf = {};
+function confirmar(k, msg) { if (_conf[k] && Date.now() - _conf[k] < 4000) { delete _conf[k]; return true; } _conf[k] = Date.now(); toast(msg); return false; }
+function descargar(nombre, contenido, tipo) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido], { type: tipo })); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
+function exportarCSV() {
+  const cols = ['fecha', 'tipo', 'grupo', 'lugar', 'concepto', 'fue', 'horas', 'precioHora', 'cobrado', 'gasolina', 'staff', 'comida', 'otros', 'monto', 'ganancia', 'cobro', 'pago', 'de', 'a', 'quien', 'notas'];
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const filas = movs().slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')).map(m => cols.map(c => {
+    if (c === 'ganancia') return q(m.tipo === 'pago' ? '' : montoMov(m));
+    if (c === 'monto' && m.tipo === 'correccion') return q(valorCorr(m));
+    if (['fue', 'cobro', 'pago', 'de', 'a', 'quien'].includes(c) && m[c]) return q(nom(m[c]));
+    return q(m[c]);
+  }).join(','));
+  descargar('bitacora-audio-gallardo-' + hoy() + '.csv', '﻿' + cols.join(',') + '\n' + filas.join('\n'), 'text/csv');
+}
+function exportarJSON() { descargar('respaldo-audio-gallardo-' + hoy() + '.json', JSON.stringify({ ajustes: S.aj, movimientos: movs() }, null, 1), 'application/json'); }
+function importarJSON(file) {
+  if (!file) return; const r = new FileReader();
+  r.onload = () => { try { const d = JSON.parse(r.result); const lst = d.movimientos || d; let n = 0; for (const m of lst) if (m && m.id && m.tipo && !movs().some(x => x.id === m.id)) { guardar(m); n++; } if (d.ajustes) { S.aj = Object.assign(S.aj, d.ajustes); guardarAjustes(); } render(); toast(n + ' registros importados'); } catch (e) { toast('Ese archivo no es un respaldo válido'); } };
+  r.readAsText(file);
+}
+
+/* ================= hoja (formularios) ================= */
+function abrir(titulo, html) { $('#sheetIn').innerHTML = `<div class="top"><h3>${titulo}</h3><button class="x" onclick="cerrar()">✕</button></div>` + html; $('#sheet').classList.add('on'); $('#sheetIn').scrollTop = 0; }
+function cerrar() { $('#sheet').classList.remove('on'); }
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') cerrar(); });
+
+function menuAgregar() {
+  abrir('¿Qué quieres registrar?', `<div class="btns">
+    <button class="btn pri" onclick="formEvento()">🎤 Evento (renta del sonido)</button>
+    <button class="btn" onclick="formGasto()">🧾 Gasto general (equipo, reparación…)</button>
+    <button class="btn" onclick="formPago()">🤝 Pago entre socios</button>
+    <button class="btn" onclick="formCorreccion()">✏️ Corrección de algo que ya se cerró</button></div>
+    <p class="muted">Todo se puede editar o borrar solo durante ${CANDADO_MIN} minutos después de guardarlo. Después queda con candado 🔒 y los errores se arreglan con una corrección.</p>`);
+}
+
+function formEvento(id) {
+  const m = id ? movs().find(x => x.id === id) : null;
+  if (m && cerrado(m)) { toast('🔒 Ya no se puede editar'); return; }
+  const me = S.me || 'a';
+  const v = Object.assign({ fecha: hoy(), grupo: '', lugar: '', fue: me, horas: '', precioHora: '', cobrado: '', gasolina: '', staff: '', comida: '', otros: '', cobro: me, pago: me, notas: '' }, m || {});
+  const manual = m && Math.abs(num(m.cobrado) - num(m.horas) * num(m.precioHora)) > 0.5;
+  const grupos = [...new Set(movs().filter(x => x.grupo).map(x => x.grupo.trim()))].sort();
+  const lastPrecio = movs().filter(x => x.tipo === 'evento' && num(x.precioHora)).sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))[0];
+  if (!m && lastPrecio) v.precioHora = num(lastPrecio.precioHora);
+  abrir(m ? 'Editar evento' : 'Nuevo evento', `
+  <form id="fe" data-manual="${manual ? 1 : 0}" data-tc="${m ? 1 : 0}">
+    <div class="row"><label class="f"><span>Fecha</span><input type="date" name="fecha" value="${esc(v.fecha)}" required></label></div>
+    <label class="f"><span>Grupo</span><input name="grupo" list="dlg" value="${esc(v.grupo)}" placeholder="Ej. Los Herederos de Nuevo León" autocomplete="off"><datalist id="dlg">${grupos.map(g => `<option value="${esc(g)}">`).join('')}</datalist></label>
+    <label class="f"><span>Evento / lugar</span><input name="lugar" value="${esc(v.lugar)}" placeholder="Ej. Boda en Tlajomulco"></label>
+    <label class="f"><span>¿Quién fue?</span>${seg('fue', v.fue)}</label>
+    <div class="sec">Cobro</div>
+    <div class="row">
+      <label class="f"><span>Horas</span><input name="horas" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(v.horas)}" placeholder="0"></label>
+      <label class="f"><span>Precio por hora</span><input name="precioHora" type="number" inputmode="decimal" min="0" value="${esc(v.precioHora)}" placeholder="${lastPrecio ? num(lastPrecio.precioHora) : '0'}"></label>
+    </div>
+    <label class="f"><span>Total cobrado (se calcula solo, lo puedes cambiar)</span><input name="cobrado" type="number" inputmode="decimal" min="0" value="${esc(v.cobrado)}" placeholder="0"></label>
+    <div class="sec">Gastos del evento</div>
+    <div class="row">
+      <label class="f"><span>⛽ Gasolina</span><input name="gasolina" type="number" inputmode="decimal" min="0" value="${esc(v.gasolina)}" placeholder="0"></label>
+      <label class="f"><span>👷 Staff</span><input name="staff" type="number" inputmode="decimal" min="0" value="${esc(v.staff)}" placeholder="0"></label>
+    </div>
+    <div class="row">
+      <label class="f"><span>🍔 Comida / cena</span><input name="comida" type="number" inputmode="decimal" min="0" value="${esc(v.comida)}" placeholder="0"></label>
+      <label class="f"><span>🧾 Otros</span><input name="otros" type="number" inputmode="decimal" min="0" value="${esc(v.otros)}" placeholder="0"></label>
+    </div>
+    <div class="sec">¿Quién tiene el dinero?</div>
+    <label class="f"><span>¿Quién se quedó con lo cobrado?</span>${seg('cobro', v.cobro)}</label>
+    <label class="f"><span>¿Quién pagó los gastos?</span>${seg('pago', v.pago)}</label>
+    <label class="f"><span>Notas</span><input name="notas" value="${esc(v.notas)}" placeholder="Opcional"></label>
+    <div class="resumen" id="resEv"></div>
+    <div class="btns"><button class="btn pri" type="submit">${m ? 'Guardar cambios' : 'Guardar evento'}</button></div>
+    <input type="hidden" name="id" value="${esc(v.id || '')}">
+  </form>`);
+  const f = $('#fe');
+  const upd = () => {
+    const h = num(f.horas.value), p = num(f.precioHora.value);
+    if (f.dataset.manual !== '1' && (h || p)) f.cobrado.value = h * p ? Math.round(h * p * 100) / 100 : '';
+    const c = num(f.cobrado.value), g = num(f.gasolina.value) + num(f.staff.value) + num(f.comida.value) + num(f.otros.value);
+    $('#resEv').innerHTML = `<span>Cobrado</span><b>${money(c)}</b><span>Gastos</span><b>${money(g)}</b><span>Ganancia del evento</span><b>${money(c - g)}</b>`;
+  };
+  f.addEventListener('input', e => {
+    if (e.target.name === 'cobrado') f.dataset.manual = e.target.value === '' ? '0' : '1';
+    upd();
+  });
+  f.addEventListener('change', e => {
+    if (e.target.name === 'fue' && f.dataset.tc !== '1') { f.querySelector(`[name=cobro][value=${e.target.value}]`).checked = true; f.querySelector(`[name=pago][value=${e.target.value}]`).checked = true; }
+    if (e.target.name === 'cobro' || e.target.name === 'pago') f.dataset.tc = '1';
+  });
+  f.querySelectorAll('input[type=number]').forEach(i => i.addEventListener('focus', () => { try { i.select(); } catch (e) { } }));
+  upd();
+  f.addEventListener('submit', e => {
+    e.preventDefault();
+    const d = Object.fromEntries(new FormData(f));
+    if (!d.grupo.trim() && !d.lugar.trim()) { toast('Pon al menos el grupo o el evento'); return; }
+    if (!num(d.cobrado)) { toast('Falta lo cobrado'); return; }
+    const mov = { id: d.id || uid(), tipo: 'evento', fecha: d.fecha, grupo: d.grupo.trim(), lugar: d.lugar.trim(), fue: d.fue, horas: num(d.horas), precioHora: num(d.precioHora), cobrado: num(d.cobrado), gasolina: num(d.gasolina), staff: num(d.staff), comida: num(d.comida), otros: num(d.otros), cobro: d.cobro, pago: d.pago, notas: d.notas.trim() };
+    if (m) mov.por = m.por;
+    guardado(guardar(mov));
+  });
+}
+
+function formGasto(id) {
+  const m = id ? movs().find(x => x.id === id) : null;
+  if (m && cerrado(m)) { toast('🔒 Ya no se puede editar'); return; }
+  const v = Object.assign({ fecha: hoy(), concepto: '', monto: '', pago: S.me || 'a', notas: '' }, m || {});
+  abrir(m ? 'Editar gasto' : 'Gasto general', `
+  <form id="fg">
+    <p class="muted" style="margin-top:0">Para gastos que no son de un evento: equipo, reparaciones, cables, mantenimiento de la camioneta…</p>
+    <label class="f"><span>Fecha</span><input type="date" name="fecha" value="${esc(v.fecha)}" required></label>
+    <label class="f"><span>Concepto</span><input name="concepto" value="${esc(v.concepto)}" placeholder="Ej. Reparación de bocina" required></label>
+    <label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0" value="${esc(v.monto)}" required></label>
+    <label class="f"><span>¿Quién lo pagó?</span>${seg('pago', v.pago)}</label>
+    <label class="f"><span>Notas</span><input name="notas" value="${esc(v.notas)}" placeholder="Opcional"></label>
+    <div class="btns"><button class="btn pri" type="submit">Guardar gasto</button></div>
+  </form>`);
+  $('#fg').addEventListener('submit', e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    if (!num(d.monto)) { toast('Falta el monto'); return; }
+    guardado(guardar({ id: m ? m.id : uid(), tipo: 'gasto', fecha: d.fecha, concepto: d.concepto.trim(), monto: num(d.monto), pago: d.pago, notas: d.notas.trim(), por: m ? m.por : undefined }));
+  });
+}
+
+function formPago(prefill, id) {
+  const m = id ? movs().find(x => x.id === id) : null;
+  if (m && cerrado(m)) { toast('🔒 Ya no se puede editar'); return; }
+  const b = balance(movs());
+  const v = Object.assign({ fecha: hoy(), de: S.me || 'a', a: otro(S.me || 'a'), monto: '', notas: '' }, prefill && b.debe ? { de: b.debe.de, a: b.debe.a, monto: Math.round(b.debe.monto) } : {}, m || {});
+  abrir(m ? 'Editar pago' : 'Pago entre socios', `
+  <form id="fp">
+    <p class="muted" style="margin-top:0">Cuando uno le pasa dinero al otro para quedar parejos.</p>
+    <label class="f"><span>Fecha</span><input type="date" name="fecha" value="${esc(v.fecha)}" required></label>
+    <label class="f"><span>¿Quién pagó?</span>${seg('de', v.de)}</label>
+    <label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0" value="${esc(v.monto)}" required></label>
+    <label class="f"><span>Notas</span><input name="notas" value="${esc(v.notas)}" placeholder="Opcional (efectivo, transferencia…)"></label>
+    <div class="btns"><button class="btn pri" type="submit">Guardar pago</button></div>
+  </form>`);
+  $('#fp').addEventListener('submit', e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(e.target));
+    if (!num(d.monto)) { toast('Falta el monto'); return; }
+    guardado(guardar({ id: m ? m.id : uid(), tipo: 'pago', fecha: d.fecha, de: d.de, a: otro(d.de), monto: num(d.monto), notas: d.notas.trim(), por: m ? m.por : undefined }));
+  });
+}
+
+function formCorreccion(refId, id) {
+  const m = id ? movs().find(x => x.id === id) : null;
+  const rid = m ? m.refId : refId;
+  const ref = rid ? movs().find(x => x.id === rid) : null;
+  const v = Object.assign({ fecha: hoy(), signo: '+', monto: '', quien: S.me || 'a', concepto: '' }, m || {});
+  const sg = (val) => `<div class="seg"><label><input type="radio" name="signo" value="+" ${val === '+' ? 'checked' : ''}><span>➕ Sumar</span></label><label><input type="radio" name="signo" value="-" ${val === '-' ? 'checked' : ''}><span>➖ Restar</span></label></div>`;
+  abrir(m ? 'Editar corrección' : 'Corrección', `
+  <form id="fc">
+    ${ref ? `<div class="resumen" style="grid-template-columns:1fr;margin-bottom:12px"><span class="lbl">Corrige a:</span><b style="text-align:left">${esc((ref.tipo === 'evento' ? '🎤 ' + [ref.grupo, ref.lugar].filter(Boolean).join(' · ') : ref.tipo === 'gasto' ? '🧾 ' + ref.concepto : ref.tipo === 'pago' ? '🤝 Pago entre socios' : '✏️ ' + ref.concepto) + ' · ' + fechaLarga(ref.fecha))}</b></div>` : `<p class="muted" style="margin-top:0">El registro original no se toca: esto suma o resta a la cuenta y queda guardado quién y cuándo.</p>`}
+    <label class="f"><span>¿Suma o resta a la ganancia?</span>${sg(v.signo)}</label>
+    <div class="muted" style="margin:-4px 2px 10px">Sumar: se cobró más de lo anotado. Restar: faltó un gasto o se cobró menos.</div>
+    <label class="f"><span>Monto</span><input name="monto" type="number" inputmode="decimal" min="0" value="${esc(v.monto)}" required></label>
+    <label class="f"><span id="qlbl">¿Quién tiene ese dinero?</span>${seg('quien', v.quien)}</label>
+    <label class="f"><span>Motivo</span><input name="concepto" value="${esc(v.concepto)}" placeholder="Ej. Faltó anotar la gasolina de regreso" required></label>
+    <label class="f"><span>Fecha</span><input type="date" name="fecha" value="${esc(v.fecha)}" required></label>
+    <div class="btns"><button class="btn pri" type="submit">Guardar corrección</button></div>
+  </form>`);
+  const f = $('#fc');
+  const lbl = () => { $('#qlbl').textContent = f.querySelector('[name=signo]:checked').value === '+' ? '¿Quién tiene ese dinero?' : '¿Quién puso o pagó ese dinero?'; };
+  f.addEventListener('change', lbl); lbl();
+  f.addEventListener('submit', e => {
+    e.preventDefault(); const d = Object.fromEntries(new FormData(f));
+    if (!num(d.monto)) { toast('Falta el monto'); return; }
+    if (!d.concepto.trim()) { toast('Pon el motivo'); return; }
+    guardado(guardar({ id: m ? m.id : uid(), tipo: 'correccion', fecha: d.fecha, signo: d.signo, monto: num(d.monto), quien: d.quien, concepto: d.concepto.trim(), refId: rid || '', por: m ? m.por : undefined }));
+  });
+}
+
+function guardado(m) {
+  if (!m) return;
+  abrir('Guardado ✅', `<div class="resumen" style="grid-template-columns:1fr"><span style="white-space:pre-wrap;font-size:13px">${esc(textoMov(m))}</span></div>
+  <div class="btns"><a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank" onclick="setTimeout(cerrar,300)">Mandar por WhatsApp</a>
+  <button class="btn" onclick="cerrar()">Listo</button></div>`);
+}
+
+function detalle(id) {
+  const m = movs().find(x => x.id === id); if (!m) return;
+  let rows = [['Fecha', fechaLarga(m.fecha)]];
+  if (m.tipo === 'evento') rows.push(['Grupo', m.grupo], ['Evento', m.lugar], ['Fue', nom(m.fue)], ['Horas', m.horas], ['Precio/hora', money(num(m.precioHora))], ['Cobrado', money(num(m.cobrado))], ['Gasolina', money(num(m.gasolina))], ['Staff', money(num(m.staff))], ['Comida/cena', money(num(m.comida))], ['Otros', money(num(m.otros))], ['Ganancia', money(montoMov(m))], ['Dinero lo tiene', nom(m.cobro)], ['Gastos los pagó', nom(m.pago)]);
+  else if (m.tipo === 'gasto') rows.push(['Concepto', m.concepto], ['Monto', money(num(m.monto))], ['Lo pagó', nom(m.pago)]);
+  else if (m.tipo === 'correccion') { const ref = m.refId && movs().find(x => x.id === m.refId); rows.push(['Motivo', m.concepto], ['Ajuste', (valorCorr(m) >= 0 ? '+' : '') + money(valorCorr(m))], [valorCorr(m) >= 0 ? 'Dinero lo tiene' : 'Lo puso', nom(m.quien)]); if (ref) rows.push(['Corrige a', [ref.grupo || ref.concepto, fechaLarga(ref.fecha)].filter(Boolean).join(' · ')]); }
+  else rows.push(['De', nom(m.de)], ['Para', nom(m.a)], ['Monto', money(num(m.monto))]);
+  if (m.notas) rows.push(['Notas', m.notas]);
+  if (m.por) rows.push(['Registró', nom(m.por)]);
+  if (creadoDe(m)) { const c = new Date(creadoDe(m)); rows.push(['Guardado', fechaLarga(c.getFullYear() + '-' + pad(c.getMonth() + 1) + '-' + pad(c.getDate())) + ' ' + pad(c.getHours()) + ':' + pad(c.getMinutes())]); }
+  const corrs = movs().filter(x => x.tipo === 'correccion' && x.refId === id).sort((a, b) => creadoDe(a) - creadoDe(b));
+  const ed = m.tipo === 'evento' ? `formEvento('${id}')` : m.tipo === 'gasto' ? `formGasto('${id}')` : m.tipo === 'correccion' ? `formCorreccion('','${id}')` : `formPago(false,'${id}')`;
+  const lock = cerrado(m);
+  const tit = { evento: '🎤 Evento', gasto: '🧾 Gasto', pago: '🤝 Pago', correccion: '✏️ Corrección' }[m.tipo];
+  abrir(tit, `${lock ? `<div class="lockb">🔒 Cerrado: ya no se puede editar ni borrar. Si hay un error, agrega una corrección.</div>` : `<div class="lockb open">🔓 Puedes editar o borrar <b id="cd">${fmtRest(restante(m))}</b> min más</div>`}
+  <div class="det">${rows.map(([k, v]) => `<div>${k}</div><div>${esc(v)}</div>`).join('')}</div>
+  ${corrs.length ? `<div class="sec">Correcciones</div>${corrs.map(c => `<button class="item" onclick="detalle('${c.id}')"><div class="ic">✏️</div><div style="min-width:0"><div class="t">${esc(c.concepto)}</div><div class="s">${esc(fechaLarga(c.fecha))} · ${esc(nom(c.quien))}</div></div><div class="m">${valorCorr(c) >= 0 ? '+' : ''}${money(valorCorr(c))}</div></button>`).join('')}${m.tipo === 'evento' ? `<div class="resumen"><span>Ganancia ya corregida</span><b>${money(montoMov(m) + corrs.reduce((s, c) => s + valorCorr(c), 0))}</b></div>` : ''}` : ''}
+  <div class="btns"><a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank">Mandar por WhatsApp</a>
+  ${lock ? '' : `<button class="btn" onclick="${ed}">✏️ Editar</button>
+  <button class="btn del" onclick="if(confirmar('del','Toca otra vez para borrar')&&borrar('${id}')){cerrar();toast('Borrado')}">🗑️ Borrar</button>`}
+  <button class="btn" onclick="formCorreccion('${id}')">➕ Agregar corrección</button></div>`);
+  clearInterval(window._cdT);
+  if (!lock) window._cdT = setInterval(() => {
+    const el = document.getElementById('cd');
+    if (!el || !$('#sheet').classList.contains('on')) { clearInterval(window._cdT); return; }
+    if (restante(m) <= 0) { clearInterval(window._cdT); detalle(id); return; }
+    el.textContent = fmtRest(restante(m));
+  }, 1000);
+}
+
+function preguntarQuien() {
+  abrir('¿De quién es este cel?', `<p class="muted" style="margin-top:0">Así la app pone tu nombre por defecto al registrar.</p>
+  <div class="btns"><button class="btn pri" onclick="elegirMe('a')">${esc(nom('a'))}</button><button class="btn pri" onclick="elegirMe('b')">${esc(nom('b'))}</button></div>`);
+}
+function elegirMe(k) { S.me = k; localStorage.setItem('ag_me', k); cerrar(); render(); }
+
+/* ================= tooltip de gráficas ================= */
+document.addEventListener('click', e => {
+  const t = e.target.closest && e.target.closest('[data-tip]'); const tip = $('#tip');
+  if (!t) { tip.style.display = 'none'; return; }
+  tip.textContent = t.dataset.tip; tip.style.display = 'block';
+  const r = t.getBoundingClientRect(); const w = tip.offsetWidth;
+  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.top = Math.max(8, r.top - 6) + 'px';
+});
+window.addEventListener('scroll', () => { $('#tip').style.display = 'none'; }, { passive: true });
+
+/* ================= arranque ================= */
+document.querySelectorAll('nav [data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); scrollTo(0, 0); });
+$('#addBtn').onclick = menuAgregar;
+$('#nubeBtn').onclick = () => { S.tab = 'ajustes'; render(); };
+const vieneDeLink = leerHash();
+render();
+if (S.cloud) conectarNube();
+if (vieneDeLink) toast('Conectado a la bitácora compartida 🎉');
+if (!S.me) preguntarQuien();
+if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
+</script>
+</body>
+</html>
