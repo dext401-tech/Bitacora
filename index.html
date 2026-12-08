@@ -23,7 +23,8 @@
 html,body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
 header{position:sticky;top:0;z-index:5;overflow:hidden;background:rgba(18,18,18,.94);backdrop-filter:blur(8px);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
-header h1{font-size:17px;margin:0;flex:1;letter-spacing:.2px}
+header h1{font-size:17px;margin:0;flex:1;letter-spacing:.2px;display:flex;align-items:center;gap:10px}
+.logo{width:42px;height:42px;border-radius:50%;flex:none;box-shadow:0 0 12px rgba(242,140,40,.35)}
 header h1 small{display:block;font-size:11px;color:var(--text-secondary);font-weight:500}
 .hilos{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
 header>*{position:relative;z-index:1}
@@ -135,7 +136,7 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
 <body>
 <header>
   <svg class="hilos" viewBox="0 0 420 92" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#f2a600" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/><polyline fill="none" stroke="#338ced" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/><polyline fill="none" stroke="#e76624" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/><polyline fill="none" stroke="#f2a600" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/><polyline fill="none" stroke="#338ced" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/></svg>
-  <h1>🔊 Audio Gallardo<small id="sub">Bitácora de eventos</small></h1>
+  <h1><img class="logo" src="logo-ag.png" alt=""><span>Audio Gallardo<small id="sub">Bitácora de eventos</small></span></h1>
   <button class="nube" id="nubeBtn"><span class="dot" id="nubeDot"></span><span id="nubeTxt">Solo este cel</span></button>
 </header>
 <main id="view"></main>
@@ -790,7 +791,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.7 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.8 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
