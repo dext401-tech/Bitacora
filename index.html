@@ -424,12 +424,12 @@ async function conectarNube() {
     };
     FB.recargarChat();
     const colPres = fs.collection(db, 'negocios', S.cloud.code, 'presencia');
-    FB.pres = d => S.me ? fs.setDoc(fs.doc(colPres, S.me), Object.assign({ correo: S.user ? S.user.email : '' }, d), { merge: true }).catch(() => { }) : Promise.resolve();
-    fs.onSnapshot(colPres, snap => { snap.docs.forEach(d => { S.pres[d.id] = d.data(); }); if (S.tab === 'chat') pintarChat(); else render(); }, () => { });
+    FB.pres = d => S.me && S._amarrado ? fs.setDoc(fs.doc(colPres, S.me), Object.assign({ correo: S.user ? S.user.email : '', disp: dispositivo() }, d), { merge: true }).catch(() => { }) : Promise.resolve();
+    fs.onSnapshot(colPres, snap => { snap.docs.forEach(d => { S.pres[d.id] = d.data(); }); if (S.tab === 'chat') pintarChat(); else if (S.tab !== 'ajustes' || !document.activeElement || document.activeElement.tagName !== 'INPUT') render(); }, () => { });
     latido();
     fs.onSnapshot(ajDoc, s => {
-      if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); ajPrev = JSON.parse(JSON.stringify(S.aj)); store('ag_aj', S.aj); render(); revisarAvisos(); }
-      else if (!s.metadata.fromCache) FB.saveAj(limpiar(S.aj)).catch(() => { });
+      if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); ajPrev = JSON.parse(JSON.stringify(S.aj)); store('ag_aj', S.aj); if (!s.metadata.fromCache) amarrarCuenta(); render(); revisarAvisos(); }
+      else if (!s.metadata.fromCache) { FB.saveAj(limpiar(S.aj)).catch(() => { }); amarrarCuenta(); }
     }, errorNube);
   } catch (e) {
     errorNube(e);
@@ -895,13 +895,14 @@ service cloud.firestore {
   const hosted = /^https?:/.test(location.protocol);
   return `
   <div class="card"><h2>Este celular</h2>
-    <label class="f"><span>¿De quién es este cel?</span>${seg('me', S.me)}</label>
+    ${S.cloud && S.user ? `<div class="resumen" style="margin-bottom:10px"><span>🔒 Sesión</span><b>${S._amarrado ? esc(nom(S.me)) : '…'} · ${esc(S.user.email)}</b></div>` : `<label class="f"><span>¿De quién es este cel?</span>${seg('me', S.me)}</label>`}
     <label class="f"><span>WhatsApp de tu socio (con 52, opcional)</span><input id="tel" inputmode="tel" placeholder="52 33 1234 5678" value="${esc(S.tel)}"></label>
     <div class="muted">Si lo dejas vacío, WhatsApp te deja escoger el chat o grupo al mandar.</div>
     <label class="tg"><span><b>🕐 Formato 24 horas</b><small>Ver 13:00 en lugar de 1 pm (solo en este cel)</small></span><input type="checkbox" id="h24" ${localStorage.getItem('ag_24h') === '1' ? 'checked' : ''}><i></i></label>
     ${'Notification' in window ? `<div class="btns"><div class="row"><button class="btn" onclick="probarAqui()">🔔 Probar en este cel</button>${S.cloud ? `<button class="btn" onclick="probarSocio()">📲 Probar con ${esc(nom(otro(S.me || 'a')))}</button>` : ''}</div></div>` : ''}
     ${'Notification' in window ? `<div class="btns"><button class="btn" onclick="pedirAvisos()">🔔 Avisos del cel: ${Notification.permission === 'granted' ? 'activados ✅' : Notification.permission === 'denied' ? 'bloqueados (actívalos en los permisos del sitio)' : 'toca para activar'}</button></div>` : ''}
   </div>
+  ${S.cloud && S.user && S._amarrado && S.me === 'a' ? `<div class="card"><h2>👥 Quién usa la app <span class="lbl">(solo tú lo ves)</span></h2>${quienUsa()}</div>` : ''}
   <div class="card"><h2>Secciones del dinero</h2>
     ${[['caja', '💰 Caja', 'Cuánto tiene cada uno y el total'], ['inicial', '🏁 Dinero inicial', 'Arrancar la caja con lo que trae cada uno'], ['retiros', '💸 Retiros de caja', 'Cuando alguien saca su parte'], ['camioneta', '🚚 Pago mensual (camioneta)', 'A quién le toca pagar y cuánto falta'], ['mitad', '⚖️ Para quedar a la mitad', 'Quién le da cuánto a quién']].map(([k, t, d]) =>
       `<label class="tg"><span><b>${t}</b><small>${d}</small></span><input type="checkbox" data-sw="${k}" ${sw(k) ? 'checked' : ''}><i></i></label>`).join('')}
@@ -959,7 +960,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.1 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.2 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -1561,6 +1562,39 @@ function detalle(id) {
   }, 1000);
 }
 
+function dispositivo() {
+  const u = navigator.userAgent; const so = /Android/i.test(u) ? 'Android' : /iPhone|iPad/i.test(u) ? 'iPhone' : /Windows/i.test(u) ? 'Windows' : /Mac/i.test(u) ? 'Mac' : 'Otro';
+  const nav = navigator.brave ? 'Brave' : /SamsungBrowser/i.test(u) ? 'Samsung Internet' : /Edg\//i.test(u) ? 'Edge' : /Chrome/i.test(u) ? 'Chrome' : /Safari/i.test(u) ? 'Safari' : 'Navegador';
+  const app = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) ? ' · app instalada' : '';
+  return `${so} · ${nav}${app}`;
+}
+function amarrarCuenta() {
+  if (!S.user || S._amarrado) return;
+  const mail = (S.user.email || '').toLowerCase(); const c = Object.assign({}, S.aj.cuentas || {});
+  const mia = ['a', 'b'].find(k => (c[k] || '').toLowerCase() === mail);
+  if (mia) return fijarMe(mia);
+  const libres = ['a', 'b'].filter(k => !c[k]);
+  if (!libres.length) { pantallaLogin(`La cuenta ${mail} no está registrada como socio de esta bitácora.`); if (FBA) FBA.salir(); return; }
+  if (libres.length === 1) return reclamar(libres[0]);
+  abrir('¿Quién eres?', `<p class="muted" style="margin-top:0">La cuenta <b>${esc(mail)}</b> se va a amarrar a un socio. <b>Solo se hace una vez y ya no se puede cambiar.</b></p>
+    <div class="btns"><button class="btn pri" onclick="reclamar('a')">Soy ${esc(nom('a'))}</button><button class="btn pri" onclick="reclamar('b')">Soy ${esc(nom('b'))}</button></div>`);
+}
+function reclamar(k) {
+  const mail = (S.user.email || '').toLowerCase();
+  S.aj = Object.assign({}, S.aj, { cuentas: Object.assign({}, S.aj.cuentas || {}, { [k]: mail }) });
+  store('ag_aj', S.aj); if (FB && FB.saveAj) FB.saveAj(limpiar(S.aj)).catch(errorNube);
+  cerrar(); fijarMe(k); toast(`Listo: esta cuenta es de ${nom(k)} 🔒`);
+}
+function fijarMe(k) { S.me = k; S._amarrado = true; localStorage.setItem('ag_me', k); latido(); render(); }
+function quienUsa() {
+  const c = S.aj.cuentas || {};
+  return ['a', 'b'].map(k => { const p = S.pres[k] || {};
+    return `<div class="tile" style="margin-bottom:8px"><div class="who"><span class="sw" style="background:${COLOR[k]}"></span>${esc(nom(k))}</div>
+      <div class="lbl" style="margin-top:4px">${esc(c[k] || 'Sin cuenta todavía')}</div>
+      <div style="margin-top:4px">${enLinea(k) ? '<span class="onl">● en línea</span>' : p.visto ? 'Última vez: ' + esc(fmtTs(p.visto)) : 'Nunca ha entrado'}</div>
+      ${p.disp ? `<div class="lbl">📱 ${esc(p.disp)}</div>` : ''}</div>`; }).join('') +
+    `<div class="muted">Todas las cuentas creadas (y para borrar alguna): Firebase → Authentication → Usuarios.</div>`;
+}
 function preguntarQuien() {
   abrir('¿De quién es este cel?', `<p class="muted" style="margin-top:0">Así la app pone tu nombre por defecto al registrar.</p>
   <div class="btns"><button class="btn pri" onclick="elegirMe('a')">${esc(nom('a'))}</button><button class="btn pri" onclick="elegirMe('b')">${esc(nom('b'))}</button></div>`);
@@ -1604,7 +1638,7 @@ if (S.cloud) pantallaCarga();
 render();
 if (S.cloud) conectarNube();
 if (vieneDeLink) toast('Conectado a la bitácora compartida 🎉');
-if (!S.me) preguntarQuien();
+if (!S.me && !S.cloud) preguntarQuien();
 if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => { });
 </script>
 </body>
