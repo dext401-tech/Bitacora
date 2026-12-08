@@ -163,6 +163,7 @@ const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 function fechaLarga(s) { if (!s) return ''; const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d); return `${DIAS[dt.getDay()]} ${d} ${MESES[m - 1]} ${y}`; }
 function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+function waHtml(t) { return esc(t).replace(/\*([^*\n]+)\*/g, '<b>$1</b>').replace(/(^|\s)_([^_\n]+)_(?=\s|$)/g, '$1<i>$2</i>'); }
 function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 2400); }
 const b64e = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64d = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); };
@@ -402,69 +403,77 @@ function leerHash() {
 function waUrl(text) { const t = (S.tel || '').replace(/\D/g, ''); return (t ? 'https://wa.me/' + t : 'https://wa.me/') + '?text=' + encodeURIComponent(text); }
 function lineaBalance() {
   const b = balance(movs()); const L = [];
-  if (sw('caja')) L.push(`💰 *Caja:* ${nom('b')} ${money(b.held.b)} · ${nom('a')} ${money(b.held.a)} · Total ${money(b.total)}`);
-  if (sw('mitad')) L.push(b.debe ? `⚖️ Para quedar a la mitad: ${nom(b.debe.de)} le da ${money(b.debe.monto)} a ${nom(b.debe.a)}` : '⚖️ Están a la mitad ✅');
+  if (sw('caja')) L.push(linea('💰', 'Caja', `${nom('b')} ${money(b.held.b)} · ${nom('a')} ${money(b.held.a)} · Total ${money(b.total)}`));
+  if (sw('mitad')) L.push(linea('⚖️', 'A la mitad', b.debe ? `${nom(b.debe.de)} le da ${money(b.debe.monto)} a ${nom(b.debe.a)}` : 'están parejos ✅'));
   return L.join('\n');
 }
+const SEP = '━━━━━━━━━━━━━━';
+const DIAS_L = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+function fechaTitulo(f) { if (!f) return ''; const [y, m, d] = f.split('-').map(Number); return `${DIAS_L[new Date(y, m - 1, d).getDay()]} ${d} de ${MESES_L[m - 1]} ${y}`; }
+const bullet = (k, v) => `● *${k}:* ${v}`;
+const linea = (e, k, v) => `${e} *${k}:* ${v}`;
+function pieQuien(x, esAg) { const q = quienCuando(x, esAg); const t = (q.act || q.reg).replace(/^\S+\s/, ''); return t ? `_${t}_` : ''; }
 function textoMov(m) {
   const L = [];
+  const head = (t, f) => { L.push(`*AUDIO GALLARDO · ${t}*`); if (f) L.push(`*${fechaTitulo(f)}*`); L.push(SEP); };
   if (m.tipo === 'evento') {
-    L.push('🔊 *AUDIO GALLARDO · Evento*');
-    L.push('📅 ' + fechaLarga(m.fecha));
-    if (m.grupo) L.push('🎤 Grupo: ' + m.grupo);
-    if (m.lugar) L.push('📍 Evento: ' + m.lugar);
-    L.push('👤 Fue: ' + nom(m.fue));
-    if (m.sonido) L.push('🔈 Sonido: ' + m.sonido);
-    if (num(m.horas)) L.push(`⏱️ ${num(m.horas)} h × ${money(num(m.precioHora))} = *${money(num(m.cobrado))}*`); else L.push(`💵 Cobrado: *${money(num(m.cobrado))}*`);
-    if (num(m.extra)) L.push(`💵 Extra: ${money(num(m.extra))}${m.extraNota ? ' (' + m.extraNota + ')' : ''}`);
-    if (num(m.gasolina)) L.push('⛽ Gasolina: ' + money(num(m.gasolina)));
-    if (num(m.staff)) L.push('👷 Staff: ' + money(num(m.staff)));
-    if (num(m.comida)) L.push('🍔 Comida/cena: ' + money(num(m.comida)));
-    if (num(m.otros)) L.push('🧾 Otros: ' + money(num(m.otros)));
-    if (num(m.anticipo)) L.push(`💵 Anticipo: ${money(num(m.anticipo))} (lo recibió ${nom(m.anticipoDe)})`);
-    L.push(`✅ *Ganancia: ${money(montoMov(m))}*`);
-    L.push(`💰 ${num(m.anticipo) ? 'El resto lo tiene' : 'El dinero lo tiene'}: ${nom(m.cobro)}` + (m.pago !== m.cobro ? ` · gastos los pagó ${nom(m.pago)}` : ''));
-    if (m.notas) L.push('📝 ' + m.notas);
+    head('EVENTO REGISTRADO', m.fecha);
+    if (m.grupo) L.push(bullet('Grupo', m.grupo));
+    if (m.lugar) L.push(bullet('Lugar', m.lugar));
+    L.push(bullet('Fue', nom(m.fue)));
+    if (m.sonido) L.push(linea('🔈', 'Sonido', m.sonido));
+    L.push(num(m.horas) ? linea('⏱️', 'Cobro', `${num(m.horas)} h × ${money(num(m.precioHora))} = ${money(num(m.cobrado))}`) : linea('💵', 'Cobrado', money(num(m.cobrado))));
+    if (num(m.extra)) L.push(linea('💵', 'Extra', money(num(m.extra)) + (m.extraNota ? ' (' + m.extraNota + ')' : '')));
+    if (num(m.anticipo)) L.push(linea('💰', 'Anticipo', `${money(num(m.anticipo))} (lo recibió ${nom(m.anticipoDe)})`));
+    if (num(m.gasolina)) L.push(linea('⛽', 'Gasolina', money(num(m.gasolina))));
+    if (num(m.staff)) L.push(linea('👷', 'Staff', money(num(m.staff))));
+    if (num(m.comida)) L.push(linea('🍔', 'Comida/cena', money(num(m.comida))));
+    if (num(m.otros)) L.push(linea('🧾', 'Otros', money(num(m.otros))));
+    L.push(linea('✅', 'Ganancia', money(montoMov(m))));
+    L.push(linea('💰', num(m.anticipo) ? 'El resto lo tiene' : 'El dinero lo tiene', nom(m.cobro) + (m.pago !== m.cobro ? ` · gastos los pagó ${nom(m.pago)}` : '')));
+    if (m.notas) L.push(linea('📝', 'Notas', m.notas));
   } else if (m.tipo === 'gasto') {
-    L.push('🧾 *AUDIO GALLARDO · Gasto*');
-    L.push('📅 ' + fechaLarga(m.fecha));
-    L.push(`${m.concepto || 'Gasto'}: *${money(num(m.monto))}*`);
-    L.push('Lo pagó: ' + nom(m.pago));
-    if (m.notas) L.push('📝 ' + m.notas);
+    head(m.cat === 'camioneta' ? 'PAGO DE ' + (S.aj.pagoNombre || 'camioneta').toUpperCase() : 'GASTO', m.fecha);
+    L.push(bullet('Concepto', m.concepto || 'Gasto'));
+    L.push(bullet('Lo pagó', nom(m.pago)));
+    L.push(linea('💸', 'Monto', money(num(m.monto))));
+    if (m.notas) L.push(linea('📝', 'Notas', m.notas));
   } else if (m.tipo === 'correccion') {
     const ref = m.refId && movs().find(x => x.id === m.refId);
-    L.push('✏️ *AUDIO GALLARDO · Corrección*');
-    L.push('📅 ' + fechaLarga(m.fecha));
-    if (ref) L.push('Del evento: ' + [ref.grupo, ref.lugar].filter(Boolean).join(' · ') + ' (' + fechaLarga(ref.fecha) + ')');
-    L.push(`${m.concepto}: *${valorCorr(m) >= 0 ? '+' : ''}${money(valorCorr(m))}*`);
-    L.push((valorCorr(m) >= 0 ? 'Ese dinero lo tiene: ' : 'Ese dinero lo puso: ') + nom(m.quien));
+    head('CORRECCIÓN', m.fecha);
+    if (ref) L.push(bullet('Del evento', [ref.grupo, ref.lugar].filter(Boolean).join(' · ') + ' (' + fechaLarga(ref.fecha) + ')'));
+    L.push(bullet('Motivo', m.concepto));
+    L.push(bullet(valorCorr(m) >= 0 ? 'Ese dinero lo tiene' : 'Ese dinero lo puso', nom(m.quien)));
+    L.push(linea('✏️', 'Ajuste', (valorCorr(m) >= 0 ? '+' : '') + money(valorCorr(m))));
   } else if (m.tipo === 'ajustecaja') {
-    L.push('🛠️ *AUDIO GALLARDO · Ajuste de caja*');
-    L.push(`Lo hizo ${nom(m.por)} · ${fmtTs(creadoDe(m))}`);
-    L.push(`${nom('b')}: ${money(num(m.antes && m.antes.b))} → ${money(num(m.despues && m.despues.b))}`);
-    L.push(`${nom('a')}: ${money(num(m.antes && m.antes.a))} → ${money(num(m.despues && m.despues.a))}`);
+    head('AJUSTE DE CAJA', m.fecha);
+    L.push(bullet(nom('b'), `${money(num(m.antes && m.antes.b))} → ${money(num(m.despues && m.despues.b))}`));
+    L.push(bullet(nom('a'), `${money(num(m.antes && m.antes.a))} → ${money(num(m.despues && m.despues.a))}`));
   } else if (m.tipo === 'retiro') {
-    L.push('💸 *AUDIO GALLARDO · Retiro de caja*');
-    L.push('📅 ' + fechaLarga(m.fecha));
-    L.push(`${nom(m.quien)} sacó *${money(num(m.monto))}* de la caja`);
-    if (m.notas) L.push('📝 ' + m.notas);
+    head('RETIRO DE CAJA', m.fecha);
+    L.push(bullet('Quién sacó', nom(m.quien)));
+    L.push(linea('💸', 'Monto', money(num(m.monto))));
+    if (m.notas) L.push(linea('📝', 'Notas', m.notas));
   } else {
-    L.push('🤝 *AUDIO GALLARDO · Pago entre socios*');
-    L.push('📅 ' + fechaLarga(m.fecha));
-    L.push(`${nom(m.de)} le pasó *${money(num(m.monto))}* a ${nom(m.a)}`);
-    if (m.notas) L.push('📝 ' + m.notas);
+    head('PAGO ENTRE SOCIOS', m.fecha);
+    L.push(bullet('De', nom(m.de)));
+    L.push(bullet('Para', nom(m.a)));
+    L.push(linea('🤝', 'Monto', money(num(m.monto))));
+    if (m.notas) L.push(linea('📝', 'Notas', m.notas));
   }
-  const lb = lineaBalance(); if (lb) { L.push(''); L.push(lb); }
+  const lb = lineaBalance(); if (lb) { L.push(SEP); L.push(lb); }
+  const pq = pieQuien(m); if (pq) { if (!lb) L.push(SEP); L.push(pq); }
   return L.join('\n');
 }
 function textoResumen() {
   const [ini] = rango(S.periodo); const lst = movs().filter(m => m.fecha >= ini);
   const s = stats(lst); const P = { mes: 'este mes', '3m': 'últimos 3 meses', anio: 'este año', todo: 'todo el historial' }[S.periodo];
-  return ['🔊 *AUDIO GALLARDO · Resumen ' + P + '*',
-    `🎤 Eventos: ${s.eventos} (${s.horas} h)`,
-    `💵 Cobrado: ${money(s.ingreso)}`,
-    `🧾 Gastos: ${money(s.gastos)}`,
-    `✅ *Ganancia: ${money(s.neta)}*`, '', lineaBalance()].join('\n').trim();
+  const lb = lineaBalance();
+  return ['*AUDIO GALLARDO · RESUMEN*', '*' + P.charAt(0).toUpperCase() + P.slice(1) + '*', SEP,
+    bullet('Eventos', `${s.eventos} (${s.horas} h)`),
+    linea('💵', 'Cobrado', money(s.ingreso)),
+    linea('🧾', 'Gastos', money(s.gastos)),
+    linea('✅', 'Ganancia', money(s.neta))].concat(lb ? [SEP, lb] : []).join('\n');
 }
 
 /* ================= gráficas ================= */
@@ -778,7 +787,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.3 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.4 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -887,21 +896,26 @@ const icsT = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 function mapsUrl(u) { u = (u || '').trim(); if (!u) return ''; const m = u.match(/https?:\/\/\S+/); return m ? m[0] : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(u); }
 function tituloAg(a) { return '🔊 ' + ([a.grupo, a.lugar].filter(Boolean).join(' · ') || 'Evento Audio Gallardo'); }
 function totalAg(a) { return num(a.total) || num(a.horas) * num(a.precioHora); }
-function lineasAg(a) {
+function lineasAg(a, neg) {
+  const B = (k, v) => neg ? bullet(k, v) : `● ${k}: ${v}`, E = (e, k, v) => neg ? linea(e, k, v) : `${e} ${k}: ${v}`;
   const L = [];
-  if (a.instala) L.push(`🔧 Instalación: ${diaCorto(a.fecha)} ${hora12(a.instala)}`);
-  L.push(`🎶 Toca: ${a.instala && a.hora ? diaCorto(a.fecha, madrugada(a) ? 1 : 0) + ' ' + (madrugada(a) ? '(madrugada) ' : '') : ''}${tocaTxt(a)}`);
-  if (a.sonido) L.push('🔈 Sonido: ' + a.sonido);
-  if (a.quien) L.push('👤 Va: ' + nom(a.quien));
-  if (totalAg(a)) L.push('💵 Acordado: ' + money(totalAg(a)) + (num(a.precioHora) && num(a.horas) ? ` (${num(a.horas)} h × ${money(num(a.precioHora))})` : ''));
-  if (num(a.anticipo)) L.push(`💰 Anticipo: ${money(num(a.anticipo))} (lo recibió ${nom(a.anticipoDe)})`);
-  if (a.cliente || a.telCliente) L.push('☎️ Cliente: ' + [a.cliente, a.telCliente].filter(Boolean).join(' · '));
-  if (a.ubicacion) L.push('📍 ' + mapsUrl(a.ubicacion));
-  if (a.notas) L.push('📝 ' + a.notas);
+  if (a.grupo) L.push(B('Grupo', a.grupo));
+  if (a.lugar) L.push(B('Lugar', a.lugar));
+  if (a.instala) L.push(B('Instalación', `${diaCorto(a.fecha)} ${hora12(a.instala)}`));
+  L.push(E('🎶', 'Toca', `${a.instala && a.hora ? diaCorto(a.fecha, madrugada(a) ? 1 : 0) + ' ' + (madrugada(a) ? '(madrugada) ' : '') : ''}${tocaTxt(a).replace(' → ', ' a ')}`));
+  if (a.sonido) L.push(E('🔈', 'Sonido', a.sonido));
+  if (a.quien) L.push(E('👤', 'Va', nom(a.quien)));
+  if (totalAg(a)) L.push(E('💵', 'Acordado', money(totalAg(a)) + (num(a.precioHora) && num(a.horas) ? ` (${num(a.horas)} h × ${money(num(a.precioHora))})` : '')));
+  if (num(a.anticipo)) L.push(E('💰', 'Anticipo', `${money(num(a.anticipo))} (lo recibió ${nom(a.anticipoDe)})`));
+  if (a.cliente || a.telCliente) L.push(E('☎️', 'Cliente', [a.cliente, a.telCliente].filter(Boolean).join(' · ')));
+  if (a.ubicacion) L.push(E('📍', 'Ubicación', mapsUrl(a.ubicacion)));
+  if (a.notas) L.push(E('📝', 'Notas', a.notas));
   return L;
 }
 function textoAg(a) {
-  return ['📅 *AUDIO GALLARDO · Agenda*' + (a.estado === 'cancelado' ? ' ❌ CANCELADO' : ''), '📆 ' + fechaLarga(a.fecha), a.grupo ? '🎤 Grupo: ' + a.grupo : '', a.lugar ? '🏠 Evento: ' + a.lugar : '', ...lineasAg(a)].filter(Boolean).join('\n');
+  const t = a.estado === 'cancelado' ? 'EVENTO CANCELADO' : a.estado === 'hecho' ? 'EVENTO REALIZADO' : 'EVENTO AGENDADO';
+  const pq = pieQuien(a, true);
+  return [`*AUDIO GALLARDO · ${t}*`, `*${fechaTitulo(a.fecha)}*`, SEP, ...lineasAg(a, true)].concat(pq ? [SEP, pq] : []).join('\n');
 }
 function gcalUrl(a) {
   const { ini, fin } = agFechas(a);
@@ -1103,7 +1117,7 @@ function formAgenda(id, fechaPre) {
     if ($('#choque').textContent && !confirmar('choque', 'Ese día ya hay algo agendado. Toca Agendar otra vez para guardar de todos modos')) return;
     const ag = Object.assign({}, a || {}, { id: a ? a.id : uid(), fecha: d.fecha, instala: d.instala || '', hora: d.hora, horas: num(d.horas), grupo: d.grupo.trim(), lugar: d.lugar.trim(), ubicacion: d.ubicacion.trim(), sonido: d.sonido || '', quien: d.quien, color: d.color || 'rojo', precioHora: num(d.precioHora), total: num(d.total), anticipo: num(d.anticipo), anticipoDe: num(d.anticipo) ? d.anticipoDe : '', cliente: d.cliente.trim(), telCliente: d.telCliente.trim(), notas: d.notas.trim() });
     const g = guardarAg(ag);
-    abrir('Agendado ✅', `<div class="resumen" style="grid-template-columns:1fr"><span style="white-space:pre-wrap;font-size:13px">${esc(textoAg(g))}</span></div>
+    abrir('Agendado ✅', `<div class="resumen" style="grid-template-columns:1fr"><span style="white-space:pre-wrap;font-size:13px">${waHtml(textoAg(g))}</span></div>
     <div class="btns">${botonesCal(g.id)}
     <a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoAg(g))}" target="_blank">Mandar por WhatsApp</a>
     <button class="btn" onclick="cerrar()">Listo</button></div>`);
@@ -1335,7 +1349,7 @@ function formCorreccion(refId, id) {
 
 function guardado(m) {
   if (!m) return;
-  abrir('Guardado ✅', `<div class="resumen" style="grid-template-columns:1fr"><span style="white-space:pre-wrap;font-size:13px">${esc(textoMov(m))}</span></div>
+  abrir('Guardado ✅', `<div class="resumen" style="grid-template-columns:1fr"><span style="white-space:pre-wrap;font-size:13px">${waHtml(textoMov(m))}</span></div>
   <div class="btns"><a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank" onclick="setTimeout(()=>{cerrar();S.tab='agenda';render()},300)">Mandar por WhatsApp</a>
   <button class="btn" onclick="cerrar();S.tab='agenda';render();scrollTo(0,0)">Listo</button></div>`);
 }
