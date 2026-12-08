@@ -22,9 +22,11 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text-primary);font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
-header{position:sticky;top:0;z-index:5;background:rgba(18,18,18,.94);backdrop-filter:blur(8px);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
+header{position:sticky;top:0;z-index:5;overflow:hidden;background:rgba(18,18,18,.94);backdrop-filter:blur(8px);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line)}
 header h1{font-size:17px;margin:0;flex:1;letter-spacing:.2px}
 header h1 small{display:block;font-size:11px;color:var(--text-secondary);font-weight:500}
+.hilos{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0}
+header>*{position:relative;z-index:1}
 .nube{font-size:12px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;background:var(--surface-2);padding:5px 10px;border-radius:99px;border:0;font-family:inherit}
 .dot{width:8px;height:8px;border-radius:50%;background:#777}
 .dot.ok{background:var(--good)} .dot.err{background:var(--bad)} .dot.wait{background:var(--accent)}
@@ -132,6 +134,7 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
 </head>
 <body>
 <header>
+  <svg class="hilos" viewBox="0 0 420 92" preserveAspectRatio="none" aria-hidden="true"><polyline fill="none" stroke="#f2a600" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/><polyline fill="none" stroke="#338ced" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/><polyline fill="none" stroke="#e76624" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/><polyline fill="none" stroke="#f2a600" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/><polyline fill="none" stroke="#338ced" stroke-width="1.4" stroke-linecap="round" opacity="0.35"/></svg>
   <h1>🔊 Audio Gallardo<small id="sub">Bitácora de eventos</small></h1>
   <button class="nube" id="nubeBtn"><span class="dot" id="nubeDot"></span><span id="nubeTxt">Solo este cel</span></button>
 </header>
@@ -316,7 +319,7 @@ function setEstado(e, msg) { S.estado = e; S.estadoMsg = msg || ''; pintarNube()
 function pintarNube() {
   const dot = $('#nubeDot'), t = $('#nubeTxt');
   dot.className = 'dot' + (S.estado === 'ok' ? ' ok' : S.estado === 'error' ? ' err' : S.estado === 'wait' ? ' wait' : '');
-  t.textContent = S.estado === 'ok' ? 'En la nube' : S.estado === 'error' ? 'Error nube' : S.estado === 'wait' ? 'Conectando…' : 'Solo este cel';
+  t.textContent = S.estado === 'ok' ? 'En línea' : S.estado === 'error' ? 'Error nube' : S.estado === 'wait' ? (navigator.onLine === false ? 'Sin conexión' : 'Conectando…') : 'Solo este cel';
 }
 function errorNube(e) {
   console.error(e);
@@ -787,7 +790,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.6 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.7 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -1404,6 +1407,23 @@ document.addEventListener('click', e => {
   tip.style.top = Math.max(8, r.top - 6) + 'px';
 });
 window.addEventListener('scroll', () => { $('#tip').style.display = 'none'; }, { passive: true });
+
+/* ================= hilos animados del encabezado ================= */
+function dibujarHilos(t) {
+  const W = 420, H = 92;
+  document.querySelectorAll('.hilos polyline').forEach((pl, i) => {
+    const dir = i % 2 ? -1 : 1, fase = i * 1.3 + dir * t * (0.0005 + i * 0.00012), f = 1.6 + i * 0.35;
+    const amp = 26 * (0.8 + 0.2 * Math.sin(t * 0.0009 + i * 1.7));
+    let pts = '';
+    for (let x = 0; x <= W; x += 6) pts += x + ',' + (H / 2 + amp * Math.sin(x / W * 2 * Math.PI * f + fase) * Math.sin(x / W * Math.PI + 0.2)).toFixed(1) + ' ';
+    pl.setAttribute('points', pts);
+  });
+}
+let _hT = 0;
+function animarHilos(ts) { if (!document.hidden && ts - _hT > 40) { _hT = ts; dibujarHilos(ts); } requestAnimationFrame(animarHilos); }
+dibujarHilos(0);
+if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) requestAnimationFrame(animarHilos);
+window.addEventListener('online', pintarNube); window.addEventListener('offline', pintarNube);
 
 /* ================= arranque ================= */
 document.querySelectorAll('nav [data-tab]').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); scrollTo(0, 0); });
