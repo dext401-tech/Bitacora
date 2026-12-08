@@ -1,12 +1,13 @@
 // Service worker: permite abrir la app sin internet
-const CACHE = 'ag-bitacora-v4';
+const CACHE = 'ag-bitacora-v5';
+const AVISOS = 'ag-avisos';
 const APP = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'badge.png', 'logo-ag.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== AVISOS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -34,4 +35,22 @@ self.addEventListener('notificationclick', e => {
     for (const c of cs) if ('focus' in c) return c.focus();
     return self.clients.openWindow('./');
   }));
+});
+
+// Avisos push (los manda el robot aunque la app esté cerrada)
+self.addEventListener('push', e => {
+  let d = {};
+  try { const j = e.data ? e.data.json() : {}; d = Object.assign({}, j.notification || {}, j.data || {}); if (!d.body && j.body) d = j; }
+  catch (x) { d = { body: e.data ? e.data.text() : '' }; }
+  const tag = d.tag || ('ag-' + Date.now());
+  const clave = self.registration.scope + 'av/' + encodeURIComponent(tag);
+  e.waitUntil((async () => {
+    const cs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (cs.some(c => c.visibilityState === 'visible')) return;          // la app está abierta: ella avisa sola
+    const c = await caches.open(AVISOS);
+    if (await c.match(clave)) return;                                    // este cel ya lo avisó
+    await c.put(clave, new Response('1'));
+    const ks = await c.keys(); if (ks.length > 300) await Promise.all(ks.slice(0, ks.length - 200).map(k => c.delete(k)));
+    await self.registration.showNotification(d.title || '🔊 Audio Gallardo', { body: d.body || '', icon: 'icon-192.png', badge: 'badge.png', tag, vibrate: [200, 100, 200] });
+  })());
 });

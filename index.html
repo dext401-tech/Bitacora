@@ -87,6 +87,7 @@ label.f>span{display:block;font-size:12px;color:var(--text-secondary);margin:0 0
 .x{background:var(--surface-2);border:0;color:var(--text-primary);width:34px;height:34px;border-radius:50%;font-size:18px}
 #toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#eee;color:#111;padding:10px 16px;border-radius:99px;font-weight:600;font-size:14px;z-index:30;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
 #toast.on{opacity:1}
+#vistaBar{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:#f5a300;color:#111;border:0;border-radius:99px;padding:9px 16px;font:600 14px/1.2 inherit;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,.45);white-space:nowrap}
 /* charts */
 .hbar{display:grid;grid-template-columns:minmax(70px,34%) 1fr auto;gap:8px;align-items:center;margin:7px 0;font-size:13px}
 .hbar .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary)}
@@ -209,7 +210,15 @@ const creadoDe = m => m.creadoMs || m.actualizado || 0;
 const restante = m => libre() ? Infinity : creadoDe(m) + candadoMin() * 60000 - Date.now();
 const cerrado = m => restante(m) <= 0;
 const fmtRest = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); if (t >= 3600) return Math.floor(t / 3600) + ' h ' + pad(Math.floor(t % 3600 / 60)); return Math.floor(t / 60) + ':' + pad(t % 60); };
-const esAdmin = () => !S.cloud || !!(S.user && S._amarrado && S.me === 'a');
+const esAdmin = () => !S.cloud || !!(S.user && S._amarrado && S.me === 'a' && !S.vista);
+// Modo vista: el administrador ve la app como la ve su socio, sin guardar nada
+function enVista() { if (S.vista) { toast(`👁️ Estás viendo como ${nom('b')}: aquí no se guarda nada`); return true; } return false; }
+function verComo(on) {
+  if (on) { if (!S.cloud || S.me !== 'a') return; S._meReal = S.me; S.me = 'b'; S.vista = true; }
+  else { if (!S.vista) return; S.me = S._meReal || 'a'; S.vista = false; }
+  S.tab = on ? 'agenda' : 'ajustes'; cerrar(); render(); scrollTo(0, 0);
+  toast(on ? `👁️ Así ve la app ${nom('b')}` : 'Listo, de vuelta como administrador');
+}
 const COLORES = [['rojo', '#e5484d'], ['naranja', '#e76624'], ['amarillo', '#d28e05'], ['rosa', '#e24d8b'], ['azul', '#338ced'], ['morado', '#8b6cf0']];
 const VERDE = '#0aac23';
 const colorAg = a => a.estado === 'hecho' || a._bit ? VERDE : (COLORES.find(c => c[0] === a.color) || COLORES[0])[1];
@@ -305,6 +314,7 @@ function stats(list) {
 let FB = null; // funciones de la nube cuando está conectada
 function limpiar(m) { return JSON.parse(JSON.stringify(m)); }
 function guardar(m) {
+  if (enVista()) return null;
   m = limpiar(m); delete m.creado;
   const lista = S.cloud ? S.nubeMovs : S.local;
   const prev = lista.find(x => x.id === m.id);
@@ -314,7 +324,7 @@ function guardar(m) {
   if (prev) lista[lista.indexOf(prev)] = m; else lista.push(m);
   if (S.cloud) {
     store('ag_movs_nube', S.nubeMovs);
-    if (FB) FB.save(m, !prev).catch(errEscritura); else toast('Sin conexión a la nube todavía; se guardó en el cel');
+    if (FB) { FB.save(m, !prev).catch(errEscritura); if (FB.aviso) FB.aviso(m.id + '_' + m.actualizado, descNov(m, false).txt); } else toast('Sin conexión a la nube todavía; se guardó en el cel');
   } else store('ag_movs', S.local);
   render(); return m;
 }
@@ -323,6 +333,7 @@ function errEscritura(e) {
   else errorNube(e);
 }
 function borrar(id) {
+  if (enVista()) return false;
   const m = movs().find(x => x.id === id);
   if (m && (cerrado(m) || m.tipo === 'ajustecaja')) { toast('🔒 Ya no se puede borrar'); return false; }
   if (S.cloud) { S.nubeMovs = S.nubeMovs.filter(x => x.id !== id); store('ag_movs_nube', S.nubeMovs); if (FB) FB.del(id).catch(errEscritura); }
@@ -341,15 +352,35 @@ function difAjustes(a, b) {
   return c.join(', ');
 }
 function guardarAjustes() {
+  if (enVista()) return;
   const cambio = difAjustes(ajPrev, S.aj);
   if (cambio) S.aj = Object.assign({}, S.aj, { editPor: S.me || 'a', actualizado: Date.now(), cambio });
   ajPrev = JSON.parse(JSON.stringify(S.aj));
   store('ag_aj', S.aj);
-  if (S.cloud && FB) FB.saveAj(limpiar(S.aj)).catch(e => errorNube(e));
+  if (S.cloud && FB) { FB.saveAj(limpiar(S.aj)).catch(e => errorNube(e)); if (cambio && FB.aviso) FB.aviso('aj_' + S.aj.actualizado, `${nom(S.me)} cambió en Ajustes: ${cambio}`); }
 }
 
 /* ================= nube (Firebase Firestore) ================= */
 const FBV = '10.12.2';
+// Clave pública de Web Push (Firebase → Configuración del proyecto → Cloud Messaging → Certificados push web)
+const VAPID = 'BDGkAqenNUg5ts0mvmVLGxI6k9wUZ8YdzqOHY-y3KknDV6uufitH9bOvBRNsKoabLAJQowSDqea6tCZ37N26I1E';
+// Registra este cel para recibir avisos aunque la app esté cerrada (los manda el robot)
+async function activarPush() {
+  if (!S.cloud || !S.me || !S._amarrado || S.vista || !('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
+  if (!VAPID) { S.push = 'Falta la clave de Web Push'; return; }
+  try {
+    const msg = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-messaging.js`);
+    if (!(await msg.isSupported())) { S.push = 'Este navegador no deja recibir avisos con la app cerrada'; return; }
+    const reg = await navigator.serviceWorker.ready;
+    const tok = await msg.getToken(msg.getMessaging(window._fbApp), { vapidKey: VAPID, serviceWorkerRegistration: reg });
+    if (!tok) { S.push = 'No se pudo registrar este cel'; return; }
+    if (FB && FB.pres) await FB.pres({ push: tok, pushAct: Date.now() });
+    S.push = 'ok';
+  } catch (e) {
+    S.push = /push service|AbortError|registration/i.test(String(e && (e.message || e))) ? 'El navegador bloqueó los avisos push (en Brave: Configuración → Privacidad → "Usar los servicios de Google para mensajes push")' : 'No se pudo activar: ' + String(e && (e.message || e)).slice(0, 120);
+  }
+  if (S.tab === 'ajustes') render();
+}
 function setEstado(e, msg) { S.estado = e; S.estadoMsg = msg || ''; pintarNube(); }
 function pintarNube() {
   const dot = $('#nubeDot'), t = $('#nubeTxt');
@@ -368,7 +399,7 @@ async function conectarNube() {
   try {
     const appM = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app.js`);
     const fs = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-firestore.js`);
-    const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(S.cloud.config);
+    const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(S.cloud.config); window._fbApp = app;
     const au = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-auth.js`);
     const auth = au.getAuth(app);
     FBA = { google: () => { const pr = new au.GoogleAuthProvider(); pr.setCustomParameters({ prompt: 'select_account' }); return au.signInWithPopup(auth, pr); }, entrar: (m, p) => au.signInWithEmailAndPassword(auth, m, p), crear: (m, p) => au.createUserWithEmailAndPassword(auth, m, p), reset: m => au.sendPasswordResetEmail(auth, m), salir: () => au.signOut(auth) };
@@ -402,6 +433,9 @@ async function conectarNube() {
     }, errorNube);
     const colAg = fs.collection(db, 'negocios', S.cloud.code, 'agenda');
     FB.saveAg = a => fs.setDoc(fs.doc(colAg, a.id), a);
+    // Aviso para el robot: él lo manda como push al cel del otro aunque tenga la app cerrada
+    const colAv = fs.collection(db, 'negocios', S.cloud.code, 'avisos');
+    FB.aviso = (tag, txt) => S.me && S._amarrado && !S.vista && txt ? fs.setDoc(fs.doc(colAv, String(tag).replace(/\//g, '_')), { para: otro(S.me), de: S.me, txt: String(txt).slice(0, 300), ts: Date.now() }).catch(() => { }) : null;
     FB.delAg = id => fs.deleteDoc(fs.doc(colAg, id));
     const pingDoc = fs.doc(db, 'negocios', S.cloud.code, 'ajustes', 'ping');
     FB.ping = d => fs.setDoc(pingDoc, d);
@@ -410,7 +444,7 @@ async function conectarNube() {
       if (!d || d.de === S.me || !d.ts || d.ts < ARRANQUE - 60000 || _avisados.has('ping:' + d.id)) return;
       _avisados.add('ping:' + d.id);
       const txt = `🔔 Prueba de ${nom(d.de)}: ¿te llegó? (${fmtTs(d.ts)})`;
-      toast(txt); avisoCel(txt);
+      toast(txt); avisoCel(txt, d.id);
     }, () => { });
     fs.onSnapshot(colAg, snap => {
       S.nubeAg = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
@@ -426,7 +460,8 @@ async function conectarNube() {
         const antes = new Set(S.chat.map(m => m.id));
         S.chat = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
         const nuevos = S.chat.filter(m => !antes.has(m.id) && m.de !== S.me && m.ts > ARRANQUE);
-        if (nuevos.length && (S.tab !== 'chat' || document.hidden)) { const u = nuevos[nuevos.length - 1]; const txt = `💬 ${nom(u.de)}: ${u.texto || (u.ref ? 'compartió un registro' : '')}`; if (!document.hidden) toast(txt); avisoCel(txt); }
+        if (nuevos.length && (S.tab !== 'chat' || document.hidden)) { const u = nuevos[nuevos.length - 1]; const txt = `💬 ${nom(u.de)}: ${u.texto || (u.ref ? 'compartió un registro' : '')}`; if (!document.hidden) toast(txt); avisoCel(txt, u.id); }
+        nuevos.forEach(m => yaAvisado(m.id));
         render();
       }, errorNube);
     };
@@ -632,9 +667,12 @@ function novedadesCard() {
   return `<div class="card nov"><h2>🔔 Novedades desde tu última vez (${n.length})</h2><ul>${n.slice(0, 8).map(x => `<li>${esc(x.txt)}</li>`).join('')}</ul>${n.length > 8 ? `<div class="muted">y ${n.length - 8} más…</div>` : ''}
     <div class="btns"><button class="btn" onclick="marcarVisto()">✓ Ya lo vi</button>${permiso ? `<button class="btn sm" style="width:100%" onclick="pedirAvisos()">Activar avisos del cel</button>` : ''}</div></div>`;
 }
-function avisoCel(body) {
+// Guarda qué avisos ya se mostraron en este cel, para que el push del robot no los repita
+function yaAvisado(tag) { if (!tag || !navigator.serviceWorker || !window.caches) return; navigator.serviceWorker.ready.then(r => caches.open('ag-avisos').then(c => c.put(r.scope + 'av/' + encodeURIComponent(tag), new Response('1')))).catch(() => { }); }
+function avisoCel(body, tag) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
-  if (navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('🔊 Audio Gallardo', { body, icon: 'icon-192.png', badge: 'badge.png', tag: 'ag-' + Date.now() })).catch(() => { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } });
+  yaAvisado(tag);
+  if (navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('🔊 Audio Gallardo', { body, icon: 'icon-192.png', badge: 'badge.png', tag: tag || ('ag-' + Date.now()) })).catch(() => { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } });
   else { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } }
   return true;
 }
@@ -644,25 +682,29 @@ function probarAqui() {
   avisoCel('🔔 Prueba: si ves esto, los avisos funcionan en este cel ✅'); toast('Aviso de prueba enviado a este cel');
 }
 function probarSocio() {
+  if (enVista()) return;
   if (!S.cloud || !FB || !FB.ping) { toast('Primero conecta la nube'); return; }
   if (!S.me) { toast('Escoge de quién es este cel'); return; }
-  FB.ping({ de: S.me, ts: Date.now(), id: uid() }).then(() => toast(`Aviso de prueba enviado a ${nom(otro(S.me))}`)).catch(errorNube);
+  const d = { de: S.me, ts: Date.now(), id: uid() };
+  FB.ping(d).then(() => toast(`Aviso de prueba enviado a ${nom(otro(S.me))}`)).catch(errorNube);
+  if (FB.aviso) FB.aviso(d.id, `🔔 Prueba de ${nom(S.me)}: ¿te llegó? (${fmtTs(d.ts)})`);
 }
 function pedirAvisos() {
   if (!('Notification' in window)) { toast('Este navegador no soporta avisos'); return; }
-  Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Avisos activados ✅' : 'No se activaron los avisos'); render(); });
+  Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Avisos activados ✅' : 'No se activaron los avisos'); render(); if (p === 'granted') activarPush(); });
 }
 function revisarAvisos() {
-  if (!S.cloud || !S.me || !('Notification' in window) || Notification.permission !== 'granted') return;
+  if (S.vista || !S.cloud || !S.me || !('Notification' in window) || Notification.permission !== 'granted') return;
   const nuevos = [];
   for (const [lst, esAg] of [[movs(), false], [agendaRaw(), true]]) for (const x of lst) {
     const k = x.id + ':' + x.actualizado;
-    if ((x.actualizado || 0) > ARRANQUE && editor(x) && editor(x) !== S.me && !_avisados.has(k)) { _avisados.add(k); nuevos.push(descNov(x, esAg)); }
+    if ((x.actualizado || 0) > ARRANQUE && editor(x) && editor(x) !== S.me && !_avisados.has(k)) { _avisados.add(k); nuevos.push(Object.assign(descNov(x, esAg), { tag: x.id + '_' + x.actualizado })); }
   }
   { const k = 'aj:' + S.aj.actualizado;
-    if ((S.aj.actualizado || 0) > ARRANQUE && S.aj.editPor && S.aj.editPor !== S.me && S.aj.cambio && !_avisados.has(k)) { _avisados.add(k); nuevos.push({ txt: `${nom(S.aj.editPor)} cambió en Ajustes: ${S.aj.cambio}` }); } }
+    if ((S.aj.actualizado || 0) > ARRANQUE && S.aj.editPor && S.aj.editPor !== S.me && S.aj.cambio && !_avisados.has(k)) { _avisados.add(k); nuevos.push({ txt: `${nom(S.aj.editPor)} cambió en Ajustes: ${S.aj.cambio}`, tag: 'aj_' + S.aj.actualizado }); } }
   if (!nuevos.length || !navigator.serviceWorker) return;
-  navigator.serviceWorker.ready.then(r => nuevos.slice(0, 3).forEach((d, i) => r.showNotification('🔊 Audio Gallardo', { body: d.txt, icon: 'icon-192.png', badge: 'badge.png', tag: 'ag-' + Date.now() + i }))).catch(() => { });
+  nuevos.forEach(d => yaAvisado(d.tag));
+  navigator.serviceWorker.ready.then(r => nuevos.slice(0, 3).forEach((d, i) => r.showNotification('🔊 Audio Gallardo', { body: d.txt, icon: 'icon-192.png', badge: 'badge.png', tag: d.tag || ('ag-' + Date.now() + i) }))).catch(() => { });
 }
 
 /* ================= chat y presencia ================= */
@@ -709,12 +751,14 @@ function marcarLeido() {
   if (ult && ult > num((S.pres[S.me] || {}).leido)) { S.pres[S.me] = Object.assign({}, S.pres[S.me], { leido: ult }); FB.pres({ leido: ult }); render(); }
 }
 function enviarChat(ref) {
+  if (enVista()) return;
   const t = $('#chatTxt'); const texto = ref ? (ref.nota || '') : (t ? t.value.trim() : '');
   if (!texto && !ref) return;
   if (!S.cloud || !FB || !FB.chat) { toast('El chat necesita la nube conectada'); return; }
   const m = { id: uid(), de: S.me || 'a', texto, ts: Date.now() };
   if (ref) m.ref = { tipo: ref.tipo, id: ref.id, titulo: ref.titulo };
   S.chat.push(m); FB.chat(m).catch(errorNube);
+  if (FB.aviso) FB.aviso(m.id, `💬 ${nom(m.de)}: ${texto || 'compartió un registro'}`);
   if (!ref && t) { t.value = ''; S.chatDraft = ''; t.style.height = ''; }
   FB.pres({ escribiendo: 0 });
   if (S.tab === 'chat') pintarChat(true);
@@ -732,7 +776,7 @@ document.addEventListener('input', e => {
   S.chatDraft = e.target.value; e.target.style.height = ''; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px';
   if (FB && FB.pres && Date.now() - (S._escr || 0) > 4000) { S._escr = Date.now(); FB.pres({ escribiendo: Date.now() }); }
 });
-function latido() { if (S.cloud && FB && FB.pres && !document.hidden) FB.pres({ visto: Date.now() }); }
+function latido() { if (!S.vista && S.cloud && FB && FB.pres && !document.hidden) FB.pres({ visto: Date.now() }); }
 setInterval(latido, 60000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { latido(); marcarLeido(); } else if (FB && FB.pres) FB.pres({ visto: Date.now(), escribiendo: 0 }); });
 setInterval(() => { if (!S.cloud) return; const e = $('#chatEst'); if (e) e.innerHTML = estadoOtro(); const sub = $('#sub'); if (sub && S.me) { const on = enLinea(otro(S.me)); if (on !== !!S._onPrev) { S._onPrev = on; render(); } } }, 5000);
@@ -777,10 +821,13 @@ async function olvide() {
   try { await FBA.reset(mail); $('#lgErr').textContent = 'Te mandé un correo para cambiar tu contraseña'; } catch (e) { $('#lgErr').textContent = errAuth(e); }
 }
 let FBA = null;
-async function cerrarSesion() { if (!confirmar('salir', 'Toca otra vez para cerrar sesión')) return; if (FBA) await FBA.salir(); ['ag_sesion', 'ag_movs_nube', 'ag_agenda_nube'].forEach(k => localStorage.removeItem(k)); location.reload(); }
+async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 'Toca otra vez para cerrar sesión')) return; if (FBA) await FBA.salir(); ['ag_sesion', 'ag_movs_nube', 'ag_agenda_nube'].forEach(k => localStorage.removeItem(k)); location.reload(); }
 
 /* ================= vistas ================= */
 function render() {
+  let vb = document.getElementById('vistaBar');
+  if (S.vista && !vb) { vb = document.createElement('button'); vb.id = 'vistaBar'; vb.onclick = () => verComo(false); document.body.appendChild(vb); }
+  if (vb) { if (S.vista) { vb.innerHTML = `👁️ Viendo como <b>${esc(nom('b'))}</b> · toca para salir`; const hd = document.querySelector('header'); vb.style.top = ((hd ? hd.getBoundingClientRect().bottom : 60) + 8) + 'px'; } else vb.remove(); }
   document.querySelectorAll('nav [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
   const nv = novedades(); const cnt = { agenda: nv.filter(x => x.area === 'agenda').length, inicio: nv.filter(x => x.area === 'dinero').length, chat: sinLeer() };
   document.querySelectorAll('nav [data-tab]').forEach(b => { let e = b.querySelector('.badge'); const c = cnt[b.dataset.tab] || 0; if (!c) { if (e) e.remove(); return; } if (!e) { e = document.createElement('span'); e.className = 'badge'; b.appendChild(e); } e.textContent = c > 9 ? '9+' : c; });
@@ -899,13 +946,17 @@ service cloud.firestore {
     function jefe() {
       return request.auth != null && request.auth.token.email == 'TU_CORREO@gmail.com';
     }
+    // El robot del calendario, Sheets y avisos push: solo puede leer
+    function robot() {
+      return request.auth != null && request.auth.token.email == 'CORREO_DEL_ROBOT@gmail.com';
+    }
     // Minutos para editar; 0 = libre. Lo cambia el administrador en Ajustes.
     function abierto(codigo) {
       let m = get(/databases/$(database)/documents/negocios/$(codigo)/ajustes/general).data.get('candado', 10);
       return m == 0 || request.time < resource.data.creado + duration.value(m, 'm');
     }
     match /negocios/{codigo}/movimientos/{id} {
-      allow read: if socio();
+      allow read: if socio() || robot();
       allow create: if socio()
         && request.resource.data.creado == request.time;
       allow update: if socio() && abierto(codigo)
@@ -913,13 +964,15 @@ service cloud.firestore {
       allow delete: if socio() && abierto(codigo);
     }
     match /negocios/{codigo}/ajustes/{id} {
-      allow read: if socio();
+      allow read: if socio() || robot();
       allow write: if socio() && (jefe() || resource == null
         || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['candado']));
     }
     match /negocios/{codigo}/{col}/{id} {
-      allow read, write: if socio()
-        && col in ['agenda', 'chat', 'presencia'];
+      allow read: if (socio() || robot())
+        && col in ['agenda', 'chat', 'presencia', 'avisos'];
+      allow write: if socio()
+        && col in ['agenda', 'chat', 'presencia', 'avisos'];
     }
   }
 }`;
@@ -932,11 +985,14 @@ service cloud.firestore {
     <label class="tg"><span><b>🕐 Formato 24 horas</b><small>Ver 13:00 en lugar de 1 pm (solo en este cel)</small></span><input type="checkbox" id="h24" ${localStorage.getItem('ag_24h') === '1' ? 'checked' : ''}><i></i></label>
     ${'Notification' in window ? `<div class="btns"><div class="row"><button class="btn" onclick="probarAqui()">🔔 Probar en este cel</button>${S.cloud ? `<button class="btn" onclick="probarSocio()">📲 Probar con ${esc(nom(otro(S.me || 'a')))}</button>` : ''}</div></div>` : ''}
     ${'Notification' in window ? `<div class="btns"><button class="btn" onclick="pedirAvisos()">🔔 Avisos del cel: ${Notification.permission === 'granted' ? 'activados ✅' : Notification.permission === 'denied' ? 'bloqueados (actívalos en los permisos del sitio)' : 'toca para activar'}</button></div>` : ''}
+    ${S.cloud && 'Notification' in window && Notification.permission === 'granted' && !S.vista ? `<div class="muted">📲 Avisos con la app cerrada: ${S.push === 'ok' ? '<b>activados ✅</b>' : S.push ? esc(S.push) : 'revisando…'}</div>` : ''}
   </div>
   ${S.cloud && S.user && S._amarrado && S.me === 'a' ? `<div class="card"><h2>👥 Quién usa la app <span class="lbl">(solo tú lo ves)</span></h2>${quienUsa()}</div>` : ''}
   ${esAdmin() ? `<div class="card"><h2>🛡️ Administrador ${S.cloud ? '<span class="lbl">(solo tú lo ves)</span>' : ''}</h2>
     <label class="f"><span>⏱️ Tiempo para editar o borrar un registro</span><select id="candadoSel">${[[5, '5 minutos'], [10, '10 minutos (normal)'], [15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [180, '3 horas'], [1440, '1 día'], [0, '🔓 Libre (sin candado)']].map(([v, t]) => `<option value="${v}" ${candadoMin() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <div class="muted">Aplica para los dos celulares. Con <b>Libre</b> se puede cambiar o borrar cualquier cosa, aunque sea vieja; cuando termines regrésalo a 10 minutos y todo lo viejo vuelve a quedar con candado 🔒.</div>
+    ${S.cloud ? `<div class="btns"><button class="btn" onclick="verComo(true)">👁️ Ver la app como la ve ${esc(nom('b'))}</button></div>
+    <div class="muted">Es solo para ver: mientras estés así no se guarda nada y ${esc(nom('b'))} no se entera.</div>` : ''}
   </div>` : ''}
   ${esAdmin() ? `<div class="card"><h2>Secciones del dinero</h2>
     ${[['caja', '💰 Caja', 'Cuánto tiene cada uno y el total'], ['inicial', '🏁 Dinero inicial', 'Arrancar la caja con lo que trae cada uno'], ['retiros', '💸 Retiros de caja', 'Cuando alguien saca su parte'], ['camioneta', '🚚 Pago mensual (camioneta)', 'A quién le toca pagar y cuánto falta'], ['mitad', '⚖️ Para quedar a la mitad', 'Quién le da cuánto a quién']].map(([k, t, d]) =>
@@ -963,7 +1019,7 @@ service cloud.firestore {
     : conectado ? `
       <div class="resumen"><span>Estado</span><b>${S.estado === 'ok' ? '🟢 Conectado' : S.estado === 'error' ? '🔴 Error' : '🟡 Conectando…'}</b><span>Proyecto</span><b>${esc(S.cloud.config.projectId)}</b><span>Registros</span><b>${S.nubeMovs.length}</b></div>
       ${S.estadoMsg ? `<div class="warn">${esc(S.estadoMsg)}</div>` : ''}
-      <details><summary>Reglas de Firebase (solo ustedes dos + candado + administrador)</summary><p class="muted">Cambia los dos correos por los de ustedes (en minúsculas; el primero es el tuyo, el del administrador, y va <b>dos veces</b>) antes de publicarlas en Firestore → Reglas.</p><pre>${esc(reglas)}</pre><button class="btn sm" onclick="navigator.clipboard.writeText(document.querySelector('pre').textContent).then(()=>toast('Reglas copiadas'))">Copiar reglas</button></details>
+      <details><summary>Reglas de Firebase (solo ustedes dos + candado + administrador)</summary><p class="muted">Cambia los dos correos por los de ustedes (en minúsculas; el primero es el tuyo, el del administrador, y va <b>dos veces</b>; y el del robot) antes de publicarlas en Firestore → Reglas.</p><pre>${esc(reglas)}</pre><button class="btn sm" onclick="navigator.clipboard.writeText(document.querySelector('pre').textContent).then(()=>toast('Reglas copiadas'))">Copiar reglas</button></details>
       <div class="btns">
         <a class="btn wa" style="text-align:center;text-decoration:none" href="${hosted ? waUrl('🔊 Link de la bitácora de Audio Gallardo. Ábrelo en Chrome y luego "Agregar a pantalla principal":\n' + linkSocio()) : '#'}" target="_blank">Mandar link a mi socio por WhatsApp</a>
         <button class="btn" onclick="navigator.clipboard.writeText(linkSocio()).then(()=>toast('Link copiado'))">Copiar link de conexión</button>
@@ -999,7 +1055,7 @@ service cloud.firestore {
       ${esAdmin() ? `<label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>` : ''}
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.4.1 · candado: ${txtCandado()}</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.5 · candado: ${txtCandado()}</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -1075,13 +1131,15 @@ function importarJSON(file) {
 
 /* ================= agenda ================= */
 function guardarAg(a) {
+  if (enVista()) return null;
   a = limpiar(a); a.actualizado = Date.now(); if (!a.por) a.por = S.me || 'a'; a.editPor = S.me || 'a';
   const l = agendaRaw(); const i = l.findIndex(x => x.id === a.id); if (i < 0 && !a.agCreado) a.agCreado = a.actualizado; if (i >= 0) l[i] = a; else l.push(a);
-  if (S.cloud) { store('ag_agenda_nube', S.nubeAg); if (FB && FB.saveAg) FB.saveAg(a).catch(errorNube); }
+  if (S.cloud) { store('ag_agenda_nube', S.nubeAg); if (FB && FB.saveAg) { FB.saveAg(a).catch(errorNube); if (FB.aviso) FB.aviso(a.id + '_' + a.actualizado, descNov(a, true).txt); } }
   else store('ag_agenda', S.localAg);
   render(); return a;
 }
 function borrarAg(id) {
+  if (enVista()) return;
   const a = agendaRaw().find(x => x.id === id); if (!a) return;
   if (S.cloud) guardarAg(Object.assign({}, a, { borrado: true })); // se marca como borrada para que el otro reciba el aviso
   else { S.localAg = S.localAg.filter(x => x.id !== id); store('ag_agenda', S.localAg); render(); }
@@ -1626,7 +1684,7 @@ function reclamar(k) {
   store('ag_aj', S.aj); if (FB && FB.saveAj) FB.saveAj(limpiar(S.aj)).catch(errorNube);
   cerrar(); fijarMe(k); toast(`Listo: esta cuenta es de ${nom(k)} 🔒`);
 }
-function fijarMe(k) { S.me = k; S._amarrado = true; localStorage.setItem('ag_me', k); latido(); render(); }
+function fijarMe(k) { S.me = k; S._amarrado = true; localStorage.setItem('ag_me', k); latido(); render(); activarPush(); }
 function quienUsa() {
   const c = S.aj.cuentas || {};
   return ['a', 'b'].map(k => { const p = S.pres[k] || {};
