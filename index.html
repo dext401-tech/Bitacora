@@ -200,11 +200,16 @@ const b64e = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').repl
 const b64d = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return decodeURIComponent(escape(atob(s))); };
 
 /* ================= candado ================= */
-const CANDADO_MIN = 10, CANDADO = CANDADO_MIN * 60000;
+// Minutos para poder editar/borrar. Lo decide el administrador en Ajustes (0 = libre). Por default 10.
+const CANDADO_DEF = 10;
+const candadoMin = () => { const v = S.aj && S.aj.candado; return v === undefined || v === null || v === '' || isNaN(+v) ? CANDADO_DEF : Math.max(0, Math.round(+v)); };
+const libre = () => candadoMin() === 0;
+const txtCandado = () => { const m = candadoMin(); return m === 0 ? 'libre (sin candado)' : m % 1440 === 0 ? (m / 1440) + (m === 1440 ? ' día' : ' días') : m % 60 === 0 ? (m / 60) + (m === 60 ? ' hora' : ' horas') : m + ' min'; };
 const creadoDe = m => m.creadoMs || m.actualizado || 0;
-const restante = m => creadoDe(m) + CANDADO - Date.now();
+const restante = m => libre() ? Infinity : creadoDe(m) + candadoMin() * 60000 - Date.now();
 const cerrado = m => restante(m) <= 0;
-const fmtRest = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + pad(t % 60); };
+const fmtRest = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); if (t >= 3600) return Math.floor(t / 3600) + ' h ' + pad(Math.floor(t % 3600 / 60)); return Math.floor(t / 60) + ':' + pad(t % 60); };
+const esAdmin = () => !S.cloud || !!(S.user && S._amarrado && S.me === 'a');
 const COLORES = [['rojo', '#e5484d'], ['naranja', '#e76624'], ['amarillo', '#d28e05'], ['rosa', '#e24d8b'], ['azul', '#338ced'], ['morado', '#8b6cf0']];
 const VERDE = '#0aac23';
 const colorAg = a => a.estado === 'hecho' || a._bit ? VERDE : (COLORES.find(c => c[0] === a.color) || COLORES[0])[1];
@@ -303,7 +308,7 @@ function guardar(m) {
   m = limpiar(m); delete m.creado;
   const lista = S.cloud ? S.nubeMovs : S.local;
   const prev = lista.find(x => x.id === m.id);
-  if (prev && cerrado(prev)) { toast(`🔒 Ya pasaron ${CANDADO_MIN} minutos, ya no se puede cambiar`); return null; }
+  if (prev && cerrado(prev)) { toast(`🔒 Ya pasó el tiempo (${txtCandado()}), ya no se puede cambiar`); return null; }
   m.actualizado = Date.now(); if (!m.por) m.por = S.me || 'a'; m.editPor = S.me || 'a';
   m.creadoMs = prev ? creadoDe(prev) : Date.now();
   if (prev) lista[lista.indexOf(prev)] = m; else lista.push(m);
@@ -314,7 +319,7 @@ function guardar(m) {
   render(); return m;
 }
 function errEscritura(e) {
-  if (e && e.code === 'permission-denied') toast(`🔒 No se guardó: ya pasaron los ${CANDADO_MIN} min (o faltan las reglas nuevas en Firebase)`);
+  if (e && e.code === 'permission-denied') toast(`🔒 No se guardó: ya pasó el tiempo de edición (o faltan las reglas nuevas en Firebase)`);
   else errorNube(e);
 }
 function borrar(id) {
@@ -332,6 +337,7 @@ function difAjustes(a, b) {
   if (JSON.stringify(a.sw || {}) !== JSON.stringify(b.sw || {})) c.push('secciones del dinero');
   if (num(a.iniA) !== num(b.iniA) || num(a.iniB) !== num(b.iniB) || (a.cajaDesde || '') !== (b.cajaDesde || '')) c.push('dinero inicial');
   if ((a.pagoNombre || '') !== (b.pagoNombre || '') || num(a.pagoMonto) !== num(b.pagoMonto) || num(a.pagoDia) !== num(b.pagoDia) || num(a.pagoTotal) !== num(b.pagoTotal) || num(a.pagoPrevios) !== num(b.pagoPrevios)) c.push(`pago de ${(b.pagoNombre || 'camioneta').toLowerCase()}${num(a.pagoMonto) !== num(b.pagoMonto) ? ' (' + money(num(b.pagoMonto) || 12500) + ')' : ''}`);
+  if (String(a.candado ?? '') !== String(b.candado ?? '')) c.push('tiempo para editar (' + txtCandado() + ')');
   return c.join(', ');
 }
 function guardarAjustes() {
@@ -889,19 +895,31 @@ service cloud.firestore {
       return request.auth != null
         && request.auth.token.email in ['TU_CORREO@gmail.com', 'CORREO_DE_TU_SOCIO@gmail.com'];
     }
+    // El administrador (el primer correo de arriba)
+    function jefe() {
+      return request.auth != null && request.auth.token.email == 'TU_CORREO@gmail.com';
+    }
+    // Minutos para editar; 0 = libre. Lo cambia el administrador en Ajustes.
+    function abierto(codigo) {
+      let m = get(/databases/$(database)/documents/negocios/$(codigo)/ajustes/general).data.get('candado', 10);
+      return m == 0 || request.time < resource.data.creado + duration.value(m, 'm');
+    }
     match /negocios/{codigo}/movimientos/{id} {
       allow read: if socio();
       allow create: if socio()
         && request.resource.data.creado == request.time;
-      allow update: if socio()
-        && request.time < resource.data.creado + duration.value(${CANDADO_MIN}, 'm')
+      allow update: if socio() && abierto(codigo)
         && request.resource.data.creado == resource.data.creado;
-      allow delete: if socio()
-        && request.time < resource.data.creado + duration.value(${CANDADO_MIN}, 'm');
+      allow delete: if socio() && abierto(codigo);
+    }
+    match /negocios/{codigo}/ajustes/{id} {
+      allow read: if socio();
+      allow write: if socio() && (jefe() || resource == null
+        || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['candado']));
     }
     match /negocios/{codigo}/{col}/{id} {
       allow read, write: if socio()
-        && col in ['agenda', 'ajustes', 'chat', 'presencia'];
+        && col in ['agenda', 'chat', 'presencia'];
     }
   }
 }`;
@@ -916,7 +934,11 @@ service cloud.firestore {
     ${'Notification' in window ? `<div class="btns"><button class="btn" onclick="pedirAvisos()">🔔 Avisos del cel: ${Notification.permission === 'granted' ? 'activados ✅' : Notification.permission === 'denied' ? 'bloqueados (actívalos en los permisos del sitio)' : 'toca para activar'}</button></div>` : ''}
   </div>
   ${S.cloud && S.user && S._amarrado && S.me === 'a' ? `<div class="card"><h2>👥 Quién usa la app <span class="lbl">(solo tú lo ves)</span></h2>${quienUsa()}</div>` : ''}
-  <div class="card"><h2>Secciones del dinero</h2>
+  ${esAdmin() ? `<div class="card"><h2>🛡️ Administrador ${S.cloud ? '<span class="lbl">(solo tú lo ves)</span>' : ''}</h2>
+    <label class="f"><span>⏱️ Tiempo para editar o borrar un registro</span><select id="candadoSel">${[[5, '5 minutos'], [10, '10 minutos (normal)'], [15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [180, '3 horas'], [1440, '1 día'], [0, '🔓 Libre (sin candado)']].map(([v, t]) => `<option value="${v}" ${candadoMin() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+    <div class="muted">Aplica para los dos celulares. Con <b>Libre</b> se puede cambiar o borrar cualquier cosa, aunque sea vieja; cuando termines regrésalo a 10 minutos y todo lo viejo vuelve a quedar con candado 🔒.</div>
+  </div>` : ''}
+  ${esAdmin() ? `<div class="card"><h2>Secciones del dinero</h2>
     ${[['caja', '💰 Caja', 'Cuánto tiene cada uno y el total'], ['inicial', '🏁 Dinero inicial', 'Arrancar la caja con lo que trae cada uno'], ['retiros', '💸 Retiros de caja', 'Cuando alguien saca su parte'], ['camioneta', '🚚 Pago mensual (camioneta)', 'A quién le toca pagar y cuánto falta'], ['mitad', '⚖️ Para quedar a la mitad', 'Quién le da cuánto a quién']].map(([k, t, d]) =>
       `<label class="tg"><span><b>${t}</b><small>${d}</small></span><input type="checkbox" data-sw="${k}" ${sw(k) ? 'checked' : ''}><i></i></label>`).join('')}
     <div class="muted" style="margin-top:6px">Apagar una sección solo la oculta; no se borra nada. Aplica para los dos celulares.</div>
@@ -932,12 +954,16 @@ service cloud.firestore {
     <div class="row"><label class="f"><span>Día de pago (opcional)</span><input id="pagoDia" type="number" inputmode="numeric" min="1" max="31" value="${esc(S.aj.pagoDia || '')}" placeholder="Ej. 15"></label><label class="f"><span>Total de pagos (opcional)</span><input id="pagoTotal" type="number" inputmode="numeric" min="0" value="${esc(S.aj.pagoTotal || '')}" placeholder="Ej. 24"></label></div>
     <label class="f"><span>Pagos que ya hicieron antes de usar la app (opcional)</span><input id="pagoPrevios" type="number" inputmode="numeric" min="0" value="${esc(S.aj.pagoPrevios || '')}" placeholder="0"></label>` : ''}
     <button class="btn pri" id="guardaAj">Guardar ajustes</button>
-  </div>
+  </div>` : ''}
   <div class="card"><h2>☁️ Nube compartida</h2>
-    ${conectado ? `
+    ${conectado && !esAdmin() ? `
+      <div class="resumen"><span>Estado</span><b>${S.estado === 'ok' ? '🟢 Conectado' : S.estado === 'error' ? '🔴 Error' : '🟡 Conectando…'}</b><span>Registros</span><b>${S.nubeMovs.length}</b></div>
+      ${S.estadoMsg ? `<div class="warn">${esc(S.estadoMsg)}</div>` : ''}
+      ${S.user ? `<div class="btns"><button class="btn" onclick="cerrarSesion()">Cerrar sesión</button></div>` : ''}`
+    : conectado ? `
       <div class="resumen"><span>Estado</span><b>${S.estado === 'ok' ? '🟢 Conectado' : S.estado === 'error' ? '🔴 Error' : '🟡 Conectando…'}</b><span>Proyecto</span><b>${esc(S.cloud.config.projectId)}</b><span>Registros</span><b>${S.nubeMovs.length}</b></div>
       ${S.estadoMsg ? `<div class="warn">${esc(S.estadoMsg)}</div>` : ''}
-      <details><summary>Reglas de Firebase (solo ustedes dos + candado de ${CANDADO_MIN} min)</summary><p class="muted">Cambia los dos correos por los de ustedes (en minúsculas) antes de publicarlas en Firestore → Reglas.</p><pre>${esc(reglas)}</pre><button class="btn sm" onclick="navigator.clipboard.writeText(document.querySelector('pre').textContent).then(()=>toast('Reglas copiadas'))">Copiar reglas</button></details>
+      <details><summary>Reglas de Firebase (solo ustedes dos + candado + administrador)</summary><p class="muted">Cambia los dos correos por los de ustedes (en minúsculas; el primero es el tuyo, el del administrador, y va <b>dos veces</b>) antes de publicarlas en Firestore → Reglas.</p><pre>${esc(reglas)}</pre><button class="btn sm" onclick="navigator.clipboard.writeText(document.querySelector('pre').textContent).then(()=>toast('Reglas copiadas'))">Copiar reglas</button></details>
       <div class="btns">
         <a class="btn wa" style="text-align:center;text-decoration:none" href="${hosted ? waUrl('🔊 Link de la bitácora de Audio Gallardo. Ábrelo en Chrome y luego "Agregar a pantalla principal":\n' + linkSocio()) : '#'}" target="_blank">Mandar link a mi socio por WhatsApp</a>
         <button class="btn" onclick="navigator.clipboard.writeText(linkSocio()).then(()=>toast('Link copiado'))">Copiar link de conexión</button>
@@ -970,21 +996,22 @@ service cloud.firestore {
     <div class="btns">
       <button class="btn" onclick="exportarCSV()">Exportar a Excel (CSV)</button>
       <button class="btn" onclick="exportarJSON()">Descargar respaldo</button>
-      <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
+      ${esAdmin() ? `<label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>` : ''}
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.3 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.4 · candado: ${txtCandado()}</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
 document.addEventListener('change', e => {
   if (e.target.name === 'me' && S.tab === 'ajustes') { S.me = e.target.value; localStorage.setItem('ag_me', S.me); render(); toast('Listo, este cel es de ' + nom(S.me)); }
   if (e.target.id === 'h24') { localStorage.setItem('ag_24h', e.target.checked ? '1' : '0'); render(); toast(e.target.checked ? 'Formato 24 horas' : 'Formato am/pm'); }
+  if (e.target.id === 'candadoSel' && esAdmin()) { S.aj = Object.assign({}, S.aj, { candado: +e.target.value }); guardarAjustes(); render(); toast('Tiempo para editar: ' + txtCandado()); }
   if (e.target.id === 'tel') { S.tel = e.target.value.trim(); localStorage.setItem('ag_tel', S.tel); toast('Número guardado'); }
-  if (e.target.dataset && e.target.dataset.sw) { S.aj = Object.assign({}, S.aj, { sw: Object.assign({}, SW_DEF, S.aj.sw || {}, { [e.target.dataset.sw]: e.target.checked }) }); guardarAjustes(); render(); }
+  if (e.target.dataset && e.target.dataset.sw && esAdmin()) { S.aj = Object.assign({}, S.aj, { sw: Object.assign({}, SW_DEF, S.aj.sw || {}, { [e.target.dataset.sw]: e.target.checked }) }); guardarAjustes(); render(); }
 });
 document.addEventListener('click', e => {
-  if (e.target.id === 'guardaAj') {
+  if (e.target.id === 'guardaAj' && esAdmin()) {
     const val = id => { const el = document.getElementById(id); return el ? el.value.trim() : undefined; };
     const nv = { a: val('na') || 'Socio A', b: val('nb') || 'Socio B' };
     if ($('#pct')) nv.pctA = Math.min(100, Math.max(0, num($('#pct').value)));
@@ -1352,7 +1379,7 @@ function menuAgregar() {
     <button class="btn" onclick="formPago()">🤝 Pago entre socios</button>
     ${sw('retiros') ? `<button class="btn" onclick="formRetiro()">💸 Retiro de caja</button>` : ''}
     <button class="btn" onclick="formCorreccion()">✏️ Corrección de algo que ya se cerró</button></div>
-    <p class="muted">Todo se puede editar o borrar solo durante ${CANDADO_MIN} minutos después de guardarlo. Después queda con candado 🔒 y los errores se arreglan con una corrección.</p>`);
+    <p class="muted">${libre() ? 'Ahorita el candado está libre: todo se puede editar o borrar en cualquier momento.' : `Todo se puede editar o borrar solo durante ${txtCandado()} después de guardarlo. Después queda con candado 🔒 y los errores se arreglan con una corrección.`}</p>`);
 }
 
 function formEvento(id, pre) {
@@ -1559,7 +1586,7 @@ function detalle(id) {
   const lock = cerrado(m);
   const tit = { evento: '🎤 Evento', gasto: m.cat === 'camioneta' ? '🚚 Pago ' + (S.aj.pagoNombre || 'camioneta') : '🧾 Gasto', pago: '🤝 Pago', correccion: '✏️ Corrección', retiro: '💸 Retiro de caja', ajustecaja: '🛠️ Ajuste de caja' }[m.tipo];
   const fijo = m.tipo === 'ajustecaja';
-  abrir(tit, `${fijo ? '<div class="lockb">🛠️ Registro automático: queda guardado quién movió la caja y cuándo.</div>' : lock ? `<div class="lockb">🔒 Cerrado: ya no se puede editar ni borrar. Si hay un error, agrega una corrección.</div>` : `<div class="lockb open">🔓 Puedes editar o borrar <b id="cd">${fmtRest(restante(m))}</b> min más</div>`}
+  abrir(tit, `${fijo ? '<div class="lockb">🛠️ Registro automático: queda guardado quién movió la caja y cuándo.</div>' : lock ? `<div class="lockb">🔒 Cerrado: ya no se puede editar ni borrar. Si hay un error, agrega una corrección.</div>` : libre() ? `<div class="lockb open">🔓 Candado libre: se puede editar o borrar</div>` : `<div class="lockb open">🔓 Puedes editar o borrar <b id="cd">${fmtRest(restante(m))}</b> ${restante(m) >= 3600000 ? '' : 'min '}más</div>`}
   <div class="resumen" style="grid-template-columns:1fr;margin-bottom:4px"><span style="white-space:pre-wrap;font-size:14px;line-height:1.55">${waHtml(textoMov(m))}</span></div>
   ${corrs.length ? `<div class="sec">Correcciones</div>${corrs.map(c => `<button class="item" onclick="detalle('${c.id}')"><div class="ic">✏️</div><div style="min-width:0"><div class="t">${esc(c.concepto)}</div><div class="s">${esc(fechaLarga(c.fecha))} · ${esc(nom(c.quien))}</div></div><div class="m">${valorCorr(c) >= 0 ? '+' : ''}${money(valorCorr(c))}</div></button>`).join('')}${m.tipo === 'evento' ? `<div class="resumen"><span>Ganancia ya corregida</span><b>${money(montoMov(m) + corrs.reduce((s, c) => s + valorCorr(c), 0))}</b></div>` : ''}` : ''}
   <div class="btns">${S.cloud ? `<button class="btn" onclick="mandarAlChat('mov','${id}')">💬 Mandar al chat</button>` : ''}<a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank">Mandar por WhatsApp</a>
@@ -1567,7 +1594,7 @@ function detalle(id) {
   <button class="btn del" onclick="if(confirmar('del','Toca otra vez para borrar')&&borrar('${id}')){cerrar();toast('Borrado')}">🗑️ Borrar</button>`}
   ${fijo ? '' : `<button class="btn" onclick="formCorreccion('${id}')">➕ Agregar corrección</button>`}</div>`);
   clearInterval(window._cdT); if (fijo) return;
-  if (!lock) window._cdT = setInterval(() => {
+  if (!lock && !libre()) window._cdT = setInterval(() => {
     const el = document.getElementById('cd');
     if (!el || !$('#sheet').classList.contains('on')) { clearInterval(window._cdT); return; }
     if (restante(m) <= 0) { clearInterval(window._cdT); detalle(id); return; }
