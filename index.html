@@ -164,8 +164,9 @@ const creadoDe = m => m.creadoMs || m.actualizado || 0;
 const restante = m => creadoDe(m) + CANDADO - Date.now();
 const cerrado = m => restante(m) <= 0;
 const fmtRest = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + pad(t % 60); };
-const COLORES = [['rojo', '#e5484d'], ['naranja', '#e76624'], ['amarillo', '#d28e05'], ['verde', '#0aac23'], ['azul', '#338ced'], ['morado', '#8b6cf0']];
-const colorAg = a => (COLORES.find(c => c[0] === a.color) || COLORES[0])[1];
+const COLORES = [['rojo', '#e5484d'], ['naranja', '#e76624'], ['amarillo', '#d28e05'], ['rosa', '#e24d8b'], ['azul', '#338ced'], ['morado', '#8b6cf0']];
+const VERDE = '#0aac23';
+const colorAg = a => a.estado === 'hecho' || a._bit ? VERDE : (COLORES.find(c => c[0] === a.color) || COLORES[0])[1];
 const SONIDOS = ['Monitores', '1 Lado', '1 X Lado', '2 X Lado'];
 const valorCorr = m => num(m.monto) * (m.signo === '-' ? -1 : 1);
 
@@ -589,7 +590,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v1.4 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v1.5 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -691,10 +692,10 @@ function textoAg(a) {
 }
 function gcalUrl(a) {
   const { ini, fin } = agFechas(a);
-  return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(tituloAg(a)) + '&dates=' + icsT(ini) + '/' + icsT(fin) +
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE&ctz=America/Mexico_City&text=' + encodeURIComponent(tituloAg(a)) + '&dates=' + icsT(ini) + '/' + icsT(fin) +
     '&details=' + encodeURIComponent(lineasAg(a).join('\n')) + '&location=' + encodeURIComponent(a.ubicacion ? mapsUrl(a.ubicacion) : (a.lugar || ''));
 }
-function calIntent(a) {
+function _calIntentNoUsado(a) {
   const { ini, fin } = agFechas(a); const e = encodeURIComponent;
   return 'intent:#Intent;action=android.intent.action.INSERT;type=vnd.android.cursor.dir/event;S.title=' + e(tituloAg(a)) +
     ';S.eventLocation=' + e(a.ubicacion ? mapsUrl(a.ubicacion) : (a.lugar || '')) + ';S.description=' + e(lineasAg(a).join('\n')) +
@@ -702,8 +703,9 @@ function calIntent(a) {
 }
 function botonesCal(id) {
   const a = agenda().find(x => x.id === id);
-  return `<a class="btn" style="text-align:center;text-decoration:none" href="${calIntent(a)}">📅 Agregar a mi calendario</a>
-    <button class="btn sm" style="width:100%;background:transparent;color:var(--text-secondary)" onclick="compartirIcs('${id}')">¿No abrió el calendario? Descargar archivo</button>`;
+  return `<a class="btn" style="text-align:center;text-decoration:none" href="${gcalUrl(a)}" target="_blank">📅 Agregar a mi calendario</a>
+    <div class="muted" style="text-align:center;font-size:12px">Se abre Google con el evento lleno: dale Guardar y aparece en tu Calendario de Samsung.</div>
+    <button class="btn sm" style="width:100%;background:transparent;color:var(--text-secondary)" onclick="compartirIcs('${id}')">¿No te funciona? Descargar archivo del evento</button>`;
 }
 function icsAg(a) {
   const { ini, fin } = agFechas(a); const e = t => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
@@ -731,35 +733,99 @@ function proximosCard() {
   if (!l.length) return '';
   return `<div class="card"><h2>📅 Próximos eventos</h2>${l.map(itemAg).join('')}<button class="btn sm" onclick="S.tab='agenda';render();scrollTo(0,0)">Ver agenda</button></div>`;
 }
+function eventosSinAgenda() {
+  const ligados = new Set(agenda().map(a => a.eventoId).filter(Boolean));
+  return movs().filter(m => m.tipo === 'evento' && !ligados.has(m.id) && !m.agendaId)
+    .map(m => ({ id: m.id, _bit: true, fecha: m.fecha, grupo: m.grupo, lugar: m.lugar, quien: m.fue, sonido: m.sonido, horas: m.horas, total: m.cobrado, estado: 'hecho' }));
+}
+function itemBit(e) {
+  const [y, m, d] = e.fecha.split('-').map(Number); const dt = new Date(y, m - 1, d);
+  return `<button class="item" onclick="detalle('${e.id}')" style="box-shadow:inset 4px 0 0 ${VERDE}">
+    <div class="fb"><small>${DIAS[dt.getDay()]}</small><b>${d}</b><small>${MESES[m - 1]}</small></div>
+    <div style="min-width:0"><div class="t">${esc((e.grupo || e.lugar || 'Evento') + ' ✅')}</div><div class="s">Registrado en bitácora${e.sonido ? ' · ' + esc(e.sonido) : ''}</div><div class="s">${esc('fue ' + nom(e.quien))}</div></div>
+    <div class="m">${money(num(e.total))}</div></button>`;
+}
+const itemCal = x => x._bit ? itemBit(x) : itemAg(x);
 function pendientesPorRegistrar() { const h = hoy(); return agenda().filter(a => a.fecha < h && !a.estado); }
 function vAgenda() {
   if (!S.agMes) S.agMes = hoy().slice(0, 7);
   const [y, m] = S.agMes.split('-').map(Number);
   const startDow = (new Date(y, m - 1, 1).getDay() + 6) % 7, dias = new Date(y, m, 0).getDate(), h = hoy();
-  const porDia = {}; for (const a of agenda()) if (a.estado !== 'cancelado') (porDia[a.fecha] = porDia[a.fecha] || []).push(a);
+  const porDia = {}; for (const a of agenda().concat(eventosSinAgenda())) if (a.estado !== 'cancelado') (porDia[a.fecha] = porDia[a.fecha] || []).push(a);
   let cal = ['L', 'M', 'M', 'J', 'V', 'S', 'D'].map(x => `<div class="h">${x}</div>`).join('');
   for (let i = 0; i < startDow; i++) cal += '<div class="d out"></div>';
   for (let d = 1; d <= dias; d++) {
     const k = `${y}-${pad(m)}-${pad(d)}`; const ev = porDia[k] || [];
-    ev.sort((p, q) => (p.hora || '').localeCompare(q.hora || ''));
-    cal += `<button class="d ${k === h ? 'hoy' : ''} ${k === S.agDia ? 'sel' : ''} ${ev.length ? 'oc' : ''} ${ev.length && k < h ? 'past' : ''}" ${ev.length ? `style="background:${colorAg(ev[0])}"` : ''} onclick="S.agDia=S.agDia==='${k}'?'':'${k}';render()">${d}<span class="dots">${ev.length > 1 ? ev.slice(0, 3).map(a => `<i style="background:${colorAg(a)}"></i>`).join('') : ''}</span></button>`;
+    ev.sort((p, q) => (p.estado === 'hecho') - (q.estado === 'hecho') || (p.hora || '').localeCompare(q.hora || ''));
+    const todo = ev.length && ev.every(x => x.estado === 'hecho');
+    cal += `<button class="d ${k === h ? 'hoy' : ''} ${k === S.agDia ? 'sel' : ''} ${ev.length ? 'oc' : ''} ${ev.length && k < h && !todo ? 'past' : ''}" ${ev.length ? `style="background:${todo ? VERDE : colorAg(ev[0])}"` : ''} onclick="S.agDia=S.agDia==='${k}'?'':'${k}';render()">${todo ? d + '✓' : d}<span class="dots">${ev.length > 1 ? ev.slice(0, 3).map(a => `<i style="background:${colorAg(a)}"></i>`).join('') : ''}</span></button>`;
   }
   const mv = n => { const x = new Date(y, m - 1 + n, 1); return x.getFullYear() + '-' + pad(x.getMonth() + 1); };
   let out = `<div class="card"><div class="calnav"><button class="btn sm" onclick="S.agMes='${mv(-1)}';S.agDia='';render()">‹</button><b>${MESES_L[m - 1]} ${y}</b><button class="btn sm" onclick="S.agMes='${mv(1)}';S.agDia='';render()">›</button></div><div class="cal">${cal}</div>
-    <div class="muted" style="margin-top:8px">Los días pintados ya tienen algo agendado. Toca un día para verlo.</div></div>`;
+    <div class="muted" style="margin-top:8px">Pintado = agendado · <span style="color:${VERDE};font-weight:700">Verde ✓</span> = ya se hizo y está registrado. Toca un día para verlo.</div></div>`;
   const pend = pendientesPorRegistrar();
   if (pend.length) out += `<div class="card" style="border-color:var(--accent)"><h2>⚠️ Ya pasaron y no se han registrado</h2>${pend.sort((a, b) => a.fecha.localeCompare(b.fecha)).map(itemAg).join('')}<div class="muted">Ábrelos y toca "Ya se hizo → registrar", o márcalos como cancelados.</div></div>`;
   if (S.agDia) {
     const l = (porDia[S.agDia] || []).concat(agenda().filter(a => a.fecha === S.agDia && a.estado === 'cancelado')).sort((a, b) => (a.hora || '').localeCompare(b.hora || ''));
-    out += `<div class="mes"><span>${esc(fechaLarga(S.agDia))}</span><span>${l.length} evento${l.length === 1 ? '' : 's'}</span></div>${l.map(itemAg).join('') || '<div class="muted" style="margin:4px">Día libre</div>'}
+    out += `<div class="mes"><span>${esc(fechaLarga(S.agDia))}</span><span>${l.length} evento${l.length === 1 ? '' : 's'}</span></div>${l.map(itemCal).join('') || '<div class="muted" style="margin:4px">Día libre</div>'}
       <div class="btns"><button class="btn pri" onclick="formAgenda(null,'${S.agDia}')">📅 Agendar este día</button></div>`;
   } else {
     out += `<div class="chips"><button class="chip ${S.agVer === 'prox' ? 'on' : ''}" onclick="S.agVer='prox';render()">Próximos</button><button class="chip ${S.agVer === 'pas' ? 'on' : ''}" onclick="S.agVer='pas';render()">Pasados</button></div>`;
-    const l = agenda().filter(a => S.agVer === 'prox' ? a.fecha >= h : a.fecha < h).sort((a, b) => { const x = (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')); return S.agVer === 'prox' ? x : -x; });
-    out += l.length ? l.map(itemAg).join('') : `<div class="empty"><div class="e">📅</div>${S.agVer === 'prox' ? 'No hay nada agendado' : 'Nada por aquí'}</div>`;
+    const l = agenda().concat(S.agVer === 'pas' ? eventosSinAgenda() : []).filter(a => S.agVer === 'prox' ? a.fecha >= h : a.fecha < h).sort((a, b) => { const x = (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || '')); return S.agVer === 'prox' ? x : -x; });
+    out += l.length ? l.map(itemCal).join('') : `<div class="empty"><div class="e">📅</div>${S.agVer === 'prox' ? 'No hay nada agendado' : 'Nada por aquí'}</div>`;
     out += `<div class="btns"><button class="btn pri" onclick="formAgenda()">📅 Agendar fecha</button></div>`;
   }
-  return out;
+  return out + statsFechas();
+}
+function chartConteo(ms) {
+  const W = 340, H = 150, L = 24, B = 22, T = 14, pw = W - L - 6, ph = H - B - T;
+  let max = Math.max(1, ...ms.map(o => o.v)); const step = Math.max(1, Math.ceil(max / 4)); max = Math.ceil(max / step) * step;
+  const y = v => T + ph * (max - v) / max; let g = '';
+  for (let v = 0; v <= max; v += step) g += `<line x1="${L}" x2="${W - 6}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#555' : '#2a2a2a'}"/><text x="${L - 6}" y="${y(v) + 3}" text-anchor="end">${v}</text>`;
+  const bw = pw / ms.length, w = Math.min(18, bw * 0.6);
+  ms.forEach((o, i) => {
+    const cx = L + bw * i + bw / 2, hh = y(0) - y(o.v);
+    if (o.v) g += `<path d="${barPath(cx - w / 2, y(o.v), w, hh, true)}" fill="${VERDE}"/>`;
+    g += `<rect x="${L + bw * i}" y="${T}" width="${bw}" height="${ph + B}" fill="transparent" data-tip="${esc(o.t + ': ' + o.v + ' fecha' + (o.v === 1 ? '' : 's'))}"/>`;
+    if ((ms.length - 1 - i) % 2 === 0 || ms.length <= 6) g += `<text x="${cx}" y="${H - 6}" text-anchor="middle">${o.l}</text>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fechas tocadas por mes">${g}</svg>`;
+}
+function hbarsN(obj, top, suf) {
+  let arr = Object.entries(obj).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]); if (top) arr = arr.slice(0, top);
+  if (!arr.length) return '<div class="muted">Sin datos</div>';
+  const max = arr[0][1], tot = Object.values(obj).reduce((a, b) => a + b, 0);
+  return arr.map(([n, v]) => `<div class="hbar"><div class="n">${esc(n)}</div><div class="tr"><div class="b" style="width:${Math.max(2, v / max * 100)}%;background:${VERDE}"></div></div><div class="v">${v}${suf === '%' ? ' · ' + Math.round(v / tot * 100) + '%' : ''}</div></div>`).join('');
+}
+function statsFechas() {
+  const ev = movs().filter(m => m.tipo === 'evento');
+  if (!ev.length && !agenda().length) return '';
+  const d = new Date(); const ms = [];
+  for (let i = 11; i >= 0; i--) { const x = new Date(d.getFullYear(), d.getMonth() - i, 1); ms.push({ k: x.getFullYear() + '-' + pad(x.getMonth() + 1), l: MESES[x.getMonth()], t: MESES_L[x.getMonth()] + ' ' + x.getFullYear(), v: 0 }); }
+  const DL = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+  const dias = {}, grupos = {}, socio = { a: 0, b: 0 };
+  for (const m of ev) {
+    const o = ms.find(z => z.k === (m.fecha || '').slice(0, 7)); if (o) o.v++;
+    const [yy, mm, dd] = m.fecha.split('-').map(Number); const dn = DL[new Date(yy, mm - 1, dd).getDay()]; dias[dn] = (dias[dn] || 0) + 1;
+    const g = (m.grupo || 'Sin grupo').trim(); grupos[g] = (grupos[g] || 0) + 1; socio[m.fue || 'a']++;
+  }
+  const esteMes = ms[11].v, mesPas = ms[10].v, dif = esteMes - mesPas;
+  const mk = hoy().slice(0, 7);
+  const canc = agenda().filter(a => a.estado === 'cancelado' && a.fecha.slice(0, 7) === mk).length;
+  const futuros = {}; for (const a of agenda()) if (a.fecha >= hoy() && !a.estado) { const k = a.fecha.slice(0, 7); futuros[k] = (futuros[k] || 0) + 1; }
+  const fut = Object.keys(futuros).sort().slice(0, 4).map(k => { const [y, m] = k.split('-').map(Number); return `<div class="tile"><div class="lbl" style="text-transform:capitalize">${MESES_L[m - 1]}</div><div class="v">${futuros[k]}</div></div>`; }).join('');
+  return `<div class="card" style="margin-top:12px"><h2>📊 Fechas tocadas</h2>
+    <div class="grid2" style="margin-bottom:12px">
+      <div class="tile"><div class="lbl">Este mes</div><div class="v">${esteMes}</div><div class="lbl">${dif === 0 ? 'igual que el mes pasado' : (dif > 0 ? '▲ ' + dif : '▼ ' + (-dif)) + ' vs. mes pasado (' + mesPas + ')'}</div></div>
+      <div class="tile"><div class="lbl">Total registradas</div><div class="v">${ev.length}</div><div class="lbl">${esc(nom('a'))} ${socio.a} · ${esc(nom('b'))} ${socio.b}</div></div>
+      <div class="tile"><div class="lbl">Canceladas este mes</div><div class="v">${canc}</div></div>
+      <div class="tile"><div class="lbl">Promedio al mes</div><div class="v">${(ms.reduce((s, o) => s + o.v, 0) / 12).toFixed(1)}</div><div class="lbl">últimos 12 meses</div></div>
+    </div>
+    <h2>Por mes (toca una barra)</h2>${chartConteo(ms)}
+    ${fut ? `<h2 style="margin-top:12px">Fechas ya apartadas</h2><div class="grid2">${fut}</div>` : ''}
+    <h2 style="margin-top:12px">Días que más se trabaja</h2>${hbarsN(dias, 7, '%')}
+    <h2 style="margin-top:12px">Grupos que más los contratan</h2>${hbarsN(grupos, 5)}
+  </div>`;
 }
 function formAgenda(id, fechaPre) {
   const a = id ? agenda().find(x => x.id === id) : null; const me = S.me || 'a';
