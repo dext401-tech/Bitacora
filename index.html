@@ -126,6 +126,31 @@ pre{background:#0c0c0c;border-radius:8px;padding:10px;overflow:auto;font-size:11
 .aviso{background:#3a2a00;border:1px solid var(--accent);border-radius:12px;padding:12px;margin-bottom:12px;display:block;width:100%;text-align:left;color:inherit;font:inherit}
 nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;padding:0 4px}
 .nov{border-color:#338ced} .nov li{margin:0 0 6px} .nov ul{margin:6px 0 8px;padding-left:18px}
+/* chat */
+.chatwrap{display:flex;flex-direction:column;height:calc(100vh - 170px - env(safe-area-inset-bottom));height:calc(100dvh - 170px - env(safe-area-inset-bottom))}
+.chathead{display:flex;align-items:center;gap:10px;padding:2px 2px 10px;border-bottom:1px solid var(--line)}
+.chathead .av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;color:#111}
+.chathead small{display:block;font-size:12px;color:var(--text-secondary)}
+.msgs{flex:1;overflow-y:auto;padding:10px 2px;display:flex;flex-direction:column;gap:6px}
+.bub{max-width:82%;padding:8px 11px 6px;border-radius:14px;font-size:15px;line-height:1.35;white-space:pre-wrap;word-wrap:break-word}
+.bub.yo{align-self:flex-end;background:#3a2c08;border:1px solid #6b4f0c;border-bottom-right-radius:4px}
+.bub.el{align-self:flex-start;background:var(--surface-2);border-bottom-left-radius:4px}
+.bub .hr{display:block;text-align:right;font-size:11px;color:var(--text-secondary);margin-top:2px}
+.bub .hr .ok{color:#53bdeb}
+.bub .refc{display:block;background:rgba(0,0,0,.25);border-left:3px solid var(--accent);border-radius:8px;padding:6px 8px;margin-bottom:4px;font-size:13px;color:#ddd;cursor:pointer}
+.fechachat{align-self:center;font-size:11px;color:var(--text-secondary);background:var(--surface-1);padding:3px 10px;border-radius:99px;margin:6px 0;text-transform:capitalize}
+.chatin{display:flex;gap:8px;align-items:flex-end;padding-top:8px;border-top:1px solid var(--line)}
+.chatin textarea{flex:1;resize:none;max-height:120px;min-height:44px;border-radius:22px;padding:11px 14px}
+.chatin button{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:#1a1200;font-size:20px}
+.segtop{display:flex;background:var(--surface-2);border-radius:12px;padding:3px;gap:3px;margin-bottom:12px}
+.segtop button{flex:1;border:0;background:none;color:var(--text-secondary);font:600 14px inherit;font-family:inherit;padding:9px;border-radius:9px}
+.segtop button.on{background:var(--text-primary);color:#111}
+.onl{color:var(--good)}
+/* login */
+.login{position:fixed;inset:0;z-index:50;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:24px}
+.login .box{width:100%;max-width:380px;text-align:center}
+.login img{width:96px;height:96px;border-radius:50%;box-shadow:0 0 24px rgba(242,140,40,.4);margin-bottom:12px}
+.login .err{color:var(--bad);font-size:13px;min-height:18px;margin:6px 0}
 .warn{font-size:12px;color:var(--accent);margin:6px 2px}
 .muted{color:var(--text-secondary);font-size:13px}
 .det{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
@@ -144,7 +169,7 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
   <button data-tab="agenda" class="on"><span class="i">📅</span>Agenda</button>
   <button data-tab="inicio"><span class="i">💰</span>Dinero</button>
   <button class="add" id="addBtn" aria-label="Agregar">+</button>
-  <button data-tab="historial"><span class="i">📋</span>Historial</button>
+  <button data-tab="chat"><span class="i">💬</span>Chat</button>
   <button data-tab="ajustes"><span class="i">⚙️</span>Ajustes</button>
 </nav>
 <div id="sheet"><div class="in" id="sheetIn"></div></div>
@@ -189,7 +214,8 @@ const S = {
   local: load('ag_movs', []),          // datos guardados solo en este cel
   nubeMovs: load('ag_movs_nube', []),  // copia de lo que hay en la nube
   localAg: load('ag_agenda', []), nubeAg: load('ag_agenda_nube', []),
-  agMes: '', agDia: '', agVer: 'prox',
+  agMes: '', agDia: '', agVer: 'prox', dineroVista: 'resumen',
+  chat: [], chatLimite: 100, pres: {}, user: null, chatDraft: '',
   aj: Object.assign({ a: 'Moy', b: 'Aaron', pctA: 50 }, load('ag_aj', {})),
   me: localStorage.getItem('ag_me') || '',
   tel: localStorage.getItem('ag_tel') || '',
@@ -325,7 +351,7 @@ function pintarNube() {
 function errorNube(e) {
   console.error(e);
   const code = (e && e.code) || '';
-  setEstado('error', code === 'permission-denied' ? 'Firebase negó el acceso: revisa que pegaste las reglas (paso 5).' : 'No se pudo conectar: ' + (e.message || e));
+  setEstado('error', code === 'permission-denied' ? (S.user ? 'Esta cuenta (' + S.user.email + ') no tiene permiso. Revisa que sea el correo autorizado o las reglas de Firebase.' : 'Firebase negó el acceso: revisa las reglas.') : 'No se pudo conectar: ' + (e.message || e));
   if (S.tab === 'ajustes') render();
 }
 async function conectarNube() {
@@ -335,6 +361,12 @@ async function conectarNube() {
     const appM = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app.js`);
     const fs = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-firestore.js`);
     const app = appM.getApps().length ? appM.getApp() : appM.initializeApp(S.cloud.config);
+    const au = await import(`https://www.gstatic.com/firebasejs/${FBV}/firebase-auth.js`);
+    const auth = au.getAuth(app);
+    FBA = { entrar: (m, p) => au.signInWithEmailAndPassword(auth, m, p), crear: (m, p) => au.createUserWithEmailAndPassword(auth, m, p), reset: m => au.sendPasswordResetEmail(auth, m), salir: () => au.signOut(auth) };
+    const user = await new Promise(res => { let primero = true; au.onAuthStateChanged(auth, u => { if (primero) { primero = false; res(u); } else if (u && !S.user) location.reload(); }); });
+    if (!user) { setEstado('wait', 'Falta iniciar sesión'); pantallaLogin(); return; }
+    S.user = user; quitarLogin();
     let db;
     try { db = fs.initializeFirestore(app, { localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }) }); }
     catch (e) { db = fs.getFirestore(app); }
@@ -376,6 +408,25 @@ async function conectarNube() {
       S.nubeAg = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
       store('ag_agenda_nube', S.nubeAg); render(); revisarAvisos();
     }, errorNube);
+    // chat y presencia
+    const colChat = fs.collection(db, 'negocios', S.cloud.code, 'chat');
+    FB.chat = m => fs.setDoc(fs.doc(colChat, m.id), m);
+    let quitarChat = null;
+    FB.recargarChat = () => {
+      if (quitarChat) quitarChat();
+      quitarChat = fs.onSnapshot(fs.query(colChat, fs.orderBy('ts', 'desc'), fs.limit(S.chatLimite)), snap => {
+        const antes = new Set(S.chat.map(m => m.id));
+        S.chat = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
+        const nuevos = S.chat.filter(m => !antes.has(m.id) && m.de !== S.me && m.ts > ARRANQUE);
+        if (nuevos.length && (S.tab !== 'chat' || document.hidden)) { const u = nuevos[nuevos.length - 1]; const txt = `💬 ${nom(u.de)}: ${u.texto || (u.ref ? 'compartió un registro' : '')}`; if (!document.hidden) toast(txt); avisoCel(txt); }
+        render();
+      }, errorNube);
+    };
+    FB.recargarChat();
+    const colPres = fs.collection(db, 'negocios', S.cloud.code, 'presencia');
+    FB.pres = d => S.me ? fs.setDoc(fs.doc(colPres, S.me), Object.assign({ correo: S.user ? S.user.email : '' }, d), { merge: true }).catch(() => { }) : Promise.resolve();
+    fs.onSnapshot(colPres, snap => { snap.docs.forEach(d => { S.pres[d.id] = d.data(); }); if (S.tab === 'chat') pintarChat(); else render(); }, () => { });
+    latido();
     fs.onSnapshot(ajDoc, s => {
       if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); ajPrev = JSON.parse(JSON.stringify(S.aj)); store('ag_aj', S.aj); render(); revisarAvisos(); }
       else if (!s.metadata.fromCache) FB.saveAj(limpiar(S.aj)).catch(() => { });
@@ -602,16 +653,117 @@ function revisarAvisos() {
   navigator.serviceWorker.ready.then(r => nuevos.slice(0, 3).forEach((d, i) => r.showNotification('🔊 Audio Gallardo', { body: d.txt, icon: 'icon-192.png', badge: 'badge.png', tag: 'ag-' + Date.now() + i }))).catch(() => { });
 }
 
+/* ================= chat y presencia ================= */
+const enLinea = k => { const p = S.pres[k]; return !!(p && p.visto && Date.now() - p.visto < 150000); };
+const escribiendo = k => { const p = S.pres[k]; return !!(p && p.escribiendo && Date.now() - p.escribiendo < 6000); };
+function haceTxt(ms) { const m = Math.round((Date.now() - ms) / 60000); if (m < 1) return 'hace un momento'; if (m < 60) return `hace ${m} min`; const h = Math.round(m / 60); if (h < 24) return `hace ${h} h`; return fmtTs(ms); }
+function estadoOtro() {
+  const o = otro(S.me || 'a'); const p = S.pres[o];
+  if (escribiendo(o)) return '<span class="onl">escribiendo…</span>';
+  if (enLinea(o)) return '<span class="onl">● en línea</span>';
+  return p && p.visto ? 'visto ' + haceTxt(p.visto) : 'sin conexión reciente';
+}
+function sinLeer() { if (!S.cloud || !S.me) return 0; const l = num((S.pres[S.me] || {}).leido); return S.chat.filter(m => m.de !== S.me && m.ts > l).length; }
+function vChat() {
+  if (!S.cloud) return `<div class="card empty"><div class="e">💬</div><p><b>El chat necesita la nube</b></p><p class="muted">Conéctense en Ajustes → Nube compartida.</p></div>`;
+  const o = otro(S.me || 'a');
+  return `<div class="chatwrap"><div class="chathead"><div class="av" style="background:${COLOR[o]}">${esc(nom(o).charAt(0))}</div><div><b>${esc(nom(o))}</b><small id="chatEst">${estadoOtro()}</small></div></div>
+    <div class="msgs" id="msgs"></div>
+    <div class="chatin"><textarea id="chatTxt" rows="1" placeholder="Escribe un mensaje…">${esc(S.chatDraft)}</textarea><button onclick="enviarChat()" aria-label="Enviar">➤</button></div></div>`;
+}
+function pintarChat(abajo) {
+  const box = $('#msgs'); if (!box) return;
+  const est = $('#chatEst'); if (est) est.innerHTML = estadoOtro();
+  const pegado = abajo || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+  const leidoOtro = num((S.pres[otro(S.me || 'a')] || {}).leido);
+  const l = S.chat.slice().sort((a, b) => a.ts - b.ts);
+  let h = l.length >= S.chatLimite ? `<button class="btn sm" style="align-self:center" onclick="masChat()">Ver mensajes anteriores</button>` : '';
+  if (!l.length) h += '<div class="muted" style="text-align:center;margin-top:30px">Aún no hay mensajes. ¡Escribe el primero! 👋</div>';
+  let dia = '';
+  for (const m of l) {
+    const d = new Date(m.ts); const k = d.toDateString();
+    if (k !== dia) { dia = k; h += `<div class="fechachat">${esc(fechaLarga(d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())))}</div>`; }
+    const yo = m.de === S.me;
+    const ref = m.ref ? `<span class="refc" onclick="${m.ref.tipo === 'agenda' ? `detalleAg('${m.ref.id}')` : `detalle('${m.ref.id}')`}">${m.ref.tipo === 'agenda' ? '📅 ' : '💰 '}${waHtml(m.ref.titulo || '')}</span>` : '';
+    h += `<div class="bub ${yo ? 'yo' : 'el'}">${ref}${esc(m.texto || '')}<span class="hr">${hora12(pad(d.getHours()) + ':' + pad(d.getMinutes()))}${yo ? ` <span class="${leidoOtro >= m.ts ? 'ok' : ''}">${leidoOtro >= m.ts ? '✓✓' : '✓'}</span>` : ''}</span></div>`;
+  }
+  box.innerHTML = h;
+  if (pegado) box.scrollTop = box.scrollHeight;
+  marcarLeido();
+}
+function marcarLeido() {
+  if (S.tab !== 'chat' || document.hidden || !FB || !FB.pres || !S.me) return;
+  const ult = S.chat.filter(m => m.de !== S.me).reduce((a, m) => Math.max(a, m.ts), 0);
+  if (ult && ult > num((S.pres[S.me] || {}).leido)) { S.pres[S.me] = Object.assign({}, S.pres[S.me], { leido: ult }); FB.pres({ leido: ult }); render(); }
+}
+function enviarChat(ref) {
+  const t = $('#chatTxt'); const texto = ref ? (ref.nota || '') : (t ? t.value.trim() : '');
+  if (!texto && !ref) return;
+  if (!S.cloud || !FB || !FB.chat) { toast('El chat necesita la nube conectada'); return; }
+  const m = { id: uid(), de: S.me || 'a', texto, ts: Date.now() };
+  if (ref) m.ref = { tipo: ref.tipo, id: ref.id, titulo: ref.titulo };
+  S.chat.push(m); FB.chat(m).catch(errorNube);
+  if (!ref && t) { t.value = ''; S.chatDraft = ''; t.style.height = ''; }
+  FB.pres({ escribiendo: 0 });
+  if (S.tab === 'chat') pintarChat(true);
+}
+function mandarAlChat(tipo, id) {
+  const x = tipo === 'agenda' ? agenda().find(a => a.id === id) : movs().find(m => m.id === id); if (!x) return;
+  const titulo = (tipo === 'agenda' ? textoAg(x) : textoMov(x)).split('\n').filter(l => l && l !== SEP).slice(0, 3).join('\n');
+  cerrar(); S.tab = 'chat'; render();
+  enviarChat({ tipo, id, titulo, nota: '' });
+  setTimeout(() => { const t = $('#chatTxt'); if (t) t.focus(); }, 200);
+}
+function masChat() { S.chatLimite += 100; if (FB && FB.recargarChat) FB.recargarChat(); }
+document.addEventListener('input', e => {
+  if (e.target.id !== 'chatTxt') return;
+  S.chatDraft = e.target.value; e.target.style.height = ''; e.target.style.height = Math.min(120, e.target.scrollHeight) + 'px';
+  if (FB && FB.pres && Date.now() - (S._escr || 0) > 4000) { S._escr = Date.now(); FB.pres({ escribiendo: Date.now() }); }
+});
+function latido() { if (S.cloud && FB && FB.pres && !document.hidden) FB.pres({ visto: Date.now() }); }
+setInterval(latido, 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { latido(); marcarLeido(); } else if (FB && FB.pres) FB.pres({ visto: Date.now(), escribiendo: 0 }); });
+setInterval(() => { if (!S.cloud) return; const e = $('#chatEst'); if (e) e.innerHTML = estadoOtro(); const sub = $('#sub'); if (sub && S.me) { const on = enLinea(otro(S.me)); if (on !== !!S._onPrev) { S._onPrev = on; render(); } } }, 5000);
+
+/* ================= inicio de sesión ================= */
+function pantallaLogin(msg) {
+  let el = $('#login'); if (!el) { el = document.createElement('div'); el.id = 'login'; el.className = 'login'; document.body.appendChild(el); }
+  el.innerHTML = `<div class="box"><img src="logo-ag.png" alt=""><h2 style="margin:6px 0 2px">Audio Gallardo</h2><p class="muted" style="margin:0 0 18px">Entra con tu cuenta para ver la bitácora</p>
+    <input id="lgMail" type="email" autocomplete="email" placeholder="Tu correo" style="margin-bottom:10px">
+    <input id="lgPass" type="password" autocomplete="current-password" placeholder="Contraseña (mínimo 6)" style="margin-bottom:6px">
+    <div class="err" id="lgErr">${esc(msg || '')}</div>
+    <div class="btns"><button class="btn pri" onclick="entrar(false)">Entrar</button><button class="btn" onclick="entrar(true)">Es mi primera vez: crear mi cuenta</button>
+    <button class="btn sm" style="width:100%;background:transparent;color:var(--text-secondary)" onclick="olvide()">Olvidé mi contraseña</button></div></div>`;
+}
+function quitarLogin() { const el = $('#login'); if (el) el.remove(); }
+const errAuth = e => ({ 'auth/invalid-credential': 'Correo o contraseña incorrectos', 'auth/wrong-password': 'Contraseña incorrecta', 'auth/user-not-found': 'Esa cuenta no existe: toca "crear mi cuenta"', 'auth/email-already-in-use': 'Esa cuenta ya existe: usa "Entrar"', 'auth/weak-password': 'La contraseña debe tener mínimo 6 caracteres', 'auth/invalid-email': 'Ese correo no es válido', 'auth/operation-not-allowed': 'Falta activar "Correo/contraseña" en Firebase', 'auth/admin-restricted-operation': 'Crear cuentas está bloqueado en Firebase', 'auth/too-many-requests': 'Demasiados intentos, espera unos minutos', 'auth/network-request-failed': 'Sin internet' }[e && e.code] || ('Error: ' + ((e && e.message) || e)));
+async function entrar(crear) {
+  const mail = ($('#lgMail').value || '').trim().toLowerCase(), pass = $('#lgPass').value || '';
+  if (!mail || !pass) { $('#lgErr').textContent = 'Pon tu correo y contraseña'; return; }
+  $('#lgErr').textContent = 'Entrando…';
+  try { if (crear) await FBA.crear(mail, pass); else await FBA.entrar(mail, pass); }
+  catch (e) { $('#lgErr').textContent = errAuth(e); }
+}
+async function olvide() {
+  const mail = ($('#lgMail').value || '').trim().toLowerCase();
+  if (!mail) { $('#lgErr').textContent = 'Escribe tu correo arriba y vuelve a tocar "Olvidé"'; return; }
+  try { await FBA.reset(mail); $('#lgErr').textContent = 'Te mandé un correo para cambiar tu contraseña'; } catch (e) { $('#lgErr').textContent = errAuth(e); }
+}
+let FBA = null;
+async function cerrarSesion() { if (!confirmar('salir', 'Toca otra vez para cerrar sesión')) return; if (FBA) await FBA.salir(); location.reload(); }
+
 /* ================= vistas ================= */
 function render() {
   document.querySelectorAll('nav [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
-  const nv = novedades(); const cnt = { agenda: nv.filter(x => x.area === 'agenda').length, inicio: nv.filter(x => x.area === 'dinero').length };
+  const nv = novedades(); const cnt = { agenda: nv.filter(x => x.area === 'agenda').length, inicio: nv.filter(x => x.area === 'dinero').length, chat: sinLeer() };
   document.querySelectorAll('nav [data-tab]').forEach(b => { let e = b.querySelector('.badge'); const c = cnt[b.dataset.tab] || 0; if (!c) { if (e) e.remove(); return; } if (!e) { e = document.createElement('span'); e.className = 'badge'; b.appendChild(e); } e.textContent = c > 9 ? '9+' : c; });
-  $('#sub').textContent = S.me ? 'Este cel: ' + nom(S.me) : 'Bitácora de eventos';
+  $('#sub').innerHTML = (S.me ? 'Este cel: ' + esc(nom(S.me)) : 'Bitácora de eventos') + (S.cloud && S.me && enLinea(otro(S.me)) ? ` · <span class="onl">● ${esc(nom(otro(S.me)))} en línea</span>` : '');
+  if (S.tab !== 'chat') { const v0 = $('#view'); if (v0 && v0.querySelector('#msgs')) v0.innerHTML = ''; }
   const v = $('#view');
   if (S.tab === 'inicio') v.innerHTML = vInicio();
-  else if (S.tab === 'historial') v.innerHTML = vHistorial();
+  else if (S.tab === 'historial') { S.tab = 'inicio'; S.dineroVista = 'historial'; v.innerHTML = vInicio(); }
   else if (S.tab === 'agenda') v.innerHTML = vAgenda();
+  else if (S.tab === 'chat') { if ($('#msgs')) { pintarChat(); pintarNube(); return; } v.innerHTML = vChat(); pintarChat(true); }
   else v.innerHTML = vAjustes();
   pintarNube();
 }
@@ -658,6 +810,11 @@ function avisoCamioneta() {
   return `<button class="aviso" onclick="registrarCamioneta()">🚚 <b>Pago de ${esc(c.nombre.toLowerCase())} (${money(c.monto)}) ${txt}</b><br><span class="muted">Le toca a ${esc(nom(c.toca))}. Toca aquí para registrarlo.</span></button>`;
 }
 function vInicio() {
+  const seg = `<div class="segtop"><button class="${S.dineroVista !== 'historial' ? 'on' : ''}" onclick="S.dineroVista='resumen';render()">💰 Resumen</button><button class="${S.dineroVista === 'historial' ? 'on' : ''}" onclick="S.dineroVista='historial';render()">📋 Historial</button></div>`;
+  if (S.dineroVista === 'historial') return seg + vHistorial();
+  return seg + vResumen();
+}
+function vResumen() {
   const all = movs();
   if (!all.length) return cajaCard() + camionetaCard() + `<div class="card empty"><div class="e">🎛️</div><p><b>Aún no hay eventos</b></p><p class="muted">Registra el primero con el botón <b>+</b>.<br>Si Aaron ya tiene la app, conéctense a la nube en Ajustes para ver lo mismo.</p><div class="btns"><button class="btn pri" onclick="formEvento()">Registrar evento</button></div></div>`;
   const [ini] = rango(S.periodo); const lst = all.filter(m => (m.fecha || '') >= ini); const s = stats(lst);
@@ -707,21 +864,23 @@ function vAjustes() {
   const reglas = `rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function socio() {
+      return request.auth != null
+        && request.auth.token.email in ['TU_CORREO@gmail.com', 'CORREO_DE_TU_SOCIO@gmail.com'];
+    }
     match /negocios/{codigo}/movimientos/{id} {
-      allow read: if codigo.size() >= 20;
-      allow create: if codigo.size() >= 20
+      allow read: if socio();
+      allow create: if socio()
         && request.resource.data.creado == request.time;
-      allow update: if codigo.size() >= 20
+      allow update: if socio()
         && request.time < resource.data.creado + duration.value(${CANDADO_MIN}, 'm')
         && request.resource.data.creado == resource.data.creado;
-      allow delete: if codigo.size() >= 20
+      allow delete: if socio()
         && request.time < resource.data.creado + duration.value(${CANDADO_MIN}, 'm');
     }
-    match /negocios/{codigo}/agenda/{id} {
-      allow read, write: if codigo.size() >= 20;
-    }
-    match /negocios/{codigo}/ajustes/{id} {
-      allow read, write: if codigo.size() >= 20;
+    match /negocios/{codigo}/{col}/{id} {
+      allow read, write: if socio()
+        && col in ['agenda', 'ajustes', 'chat', 'presencia'];
     }
   }
 }`;
@@ -756,11 +915,12 @@ service cloud.firestore {
     ${conectado ? `
       <div class="resumen"><span>Estado</span><b>${S.estado === 'ok' ? '🟢 Conectado' : S.estado === 'error' ? '🔴 Error' : '🟡 Conectando…'}</b><span>Proyecto</span><b>${esc(S.cloud.config.projectId)}</b><span>Registros</span><b>${S.nubeMovs.length}</b></div>
       ${S.estadoMsg ? `<div class="warn">${esc(S.estadoMsg)}</div>` : ''}
-      <details><summary>Reglas de Firebase (candado de ${CANDADO_MIN} min + agenda)</summary><p class="muted">Si las pegaste antes de esta versión, reemplázalas por estas en Firestore → Reglas → Publicar.</p><pre>${esc(reglas)}</pre><button class="btn sm" onclick="navigator.clipboard.writeText(document.querySelector('pre').textContent).then(()=>toast('Reglas copiadas'))">Copiar reglas</button></details>
+      <details><summary>Reglas de Firebase (solo ustedes dos + candado de ${CANDADO_MIN} min)</summary><p class="muted">Cambia los dos correos por los de ustedes (en minúsculas) antes de publicarlas en Firestore → Reglas.</p><pre>${esc(reglas)}</pre><button class="btn sm" onclick="navigator.clipboard.writeText(document.querySelector('pre').textContent).then(()=>toast('Reglas copiadas'))">Copiar reglas</button></details>
       <div class="btns">
         <a class="btn wa" style="text-align:center;text-decoration:none" href="${hosted ? waUrl('🔊 Link de la bitácora de Audio Gallardo. Ábrelo en Chrome y luego "Agregar a pantalla principal":\n' + linkSocio()) : '#'}" target="_blank">Mandar link a mi socio por WhatsApp</a>
         <button class="btn" onclick="navigator.clipboard.writeText(linkSocio()).then(()=>toast('Link copiado'))">Copiar link de conexión</button>
         ${S.local.length || S.localAg.length ? `<button class="btn" onclick="subirLocales()">Subir ${S.local.length + S.localAg.length} registros que tenía solo en este cel</button>` : ''}
+        ${S.user ? `<div class="muted">🔒 Sesión iniciada como <b>${esc(S.user.email)}</b></div><button class="btn" onclick="cerrarSesion()">Cerrar sesión</button>` : ''}
         <button class="btn del" onclick="desconectar()">Desconectar este cel de la nube</button>
       </div>
       <div class="warn">⚠️ Quien tenga ese link puede ver y editar la bitácora. Mándalo solo a tu socio.</div>
@@ -791,7 +951,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.8 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.0 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -1142,6 +1302,7 @@ function detalleAg(id) {
     ${ev ? `<button class="btn" onclick="detalle('${ev.id}')">Ver el registro en la bitácora</button>` : ''}
     ${a.ubicacion ? `<a class="btn" style="text-align:center;text-decoration:none" href="${esc(mapsUrl(a.ubicacion))}" target="_blank">📍 Cómo llegar</a>` : ''}
     ${botonesCal(id)}
+    ${S.cloud ? `<button class="btn" onclick="mandarAlChat('agenda','${id}')">💬 Mandar al chat</button>` : ''}
     <a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoAg(a))}" target="_blank">Mandar por WhatsApp</a>
     ${tel ? `<a class="btn" style="text-align:center;text-decoration:none" href="tel:${esc(tel)}">📞 Llamar al cliente</a>` : ''}
     <button class="btn" onclick="formAgenda('${id}')">✏️ Editar</button>
@@ -1379,7 +1540,7 @@ function detalle(id) {
   abrir(tit, `${fijo ? '<div class="lockb">🛠️ Registro automático: queda guardado quién movió la caja y cuándo.</div>' : lock ? `<div class="lockb">🔒 Cerrado: ya no se puede editar ni borrar. Si hay un error, agrega una corrección.</div>` : `<div class="lockb open">🔓 Puedes editar o borrar <b id="cd">${fmtRest(restante(m))}</b> min más</div>`}
   <div class="resumen" style="grid-template-columns:1fr;margin-bottom:4px"><span style="white-space:pre-wrap;font-size:14px;line-height:1.55">${waHtml(textoMov(m))}</span></div>
   ${corrs.length ? `<div class="sec">Correcciones</div>${corrs.map(c => `<button class="item" onclick="detalle('${c.id}')"><div class="ic">✏️</div><div style="min-width:0"><div class="t">${esc(c.concepto)}</div><div class="s">${esc(fechaLarga(c.fecha))} · ${esc(nom(c.quien))}</div></div><div class="m">${valorCorr(c) >= 0 ? '+' : ''}${money(valorCorr(c))}</div></button>`).join('')}${m.tipo === 'evento' ? `<div class="resumen"><span>Ganancia ya corregida</span><b>${money(montoMov(m) + corrs.reduce((s, c) => s + valorCorr(c), 0))}</b></div>` : ''}` : ''}
-  <div class="btns"><a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank">Mandar por WhatsApp</a>
+  <div class="btns">${S.cloud ? `<button class="btn" onclick="mandarAlChat('mov','${id}')">💬 Mandar al chat</button>` : ''}<a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank">Mandar por WhatsApp</a>
   ${lock || fijo ? '' : `<button class="btn" onclick="${ed}">✏️ Editar</button>
   <button class="btn del" onclick="if(confirmar('del','Toca otra vez para borrar')&&borrar('${id}')){cerrar();toast('Borrado')}">🗑️ Borrar</button>`}
   ${fijo ? '' : `<button class="btn" onclick="formCorreccion('${id}')">➕ Agregar corrección</button>`}</div>`);
