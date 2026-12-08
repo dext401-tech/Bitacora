@@ -184,6 +184,34 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
 .det{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
 .det div:nth-child(odd){color:var(--text-secondary)}
 .det div:nth-child(even){text-align:right;font-variant-numeric:tabular-nums}
+
+/* ===== botones 3D (estilo A: tecla que se hunde) ===== */
+.btn,.x,.chip,.hbtn,#reloj .g button{background:linear-gradient(#303030,#252525);border:0;box-shadow:0 4px 0 #0b0b0b,0 6px 10px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09);transition:transform .08s,box-shadow .08s,filter .15s;-webkit-tap-highlight-color:transparent}
+.btn{margin-bottom:4px}
+.btn.pri,#reloj .g button.on,.chip.on{background:linear-gradient(#ffc233,#f2a600);color:#1a1200;box-shadow:0 4px 0 #a86f00,0 6px 12px rgba(242,166,0,.28),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.wa{background:linear-gradient(#2fd35a,#1fa847);color:#fff;box-shadow:0 4px 0 #11702c,0 6px 12px rgba(31,168,71,.28),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn.del{background:linear-gradient(#4a2222,#3a1a1a);color:#ff9b9b;box-shadow:0 4px 0 #1d0909,0 6px 10px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
+.btn:active,.x:active,.chip:active,.hbtn:active,#reloj .g button:active{transform:translateY(3px);box-shadow:0 1px 0 #0b0b0b,0 2px 4px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.09)}
+.btn.pri:active,#reloj .g button.on:active,.chip.on:active{box-shadow:0 1px 0 #a86f00,0 2px 4px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.wa:active{box-shadow:0 1px 0 #11702c,0 2px 4px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn.del:active{box-shadow:0 1px 0 #1d0909,0 2px 4px rgba(0,0,0,.4)}
+.btn.sm{box-shadow:0 3px 0 #0b0b0b,0 4px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.09)}
+.chips{padding:2px 2px 8px}
+.seg input:checked+span,.segtop button.on{background:linear-gradient(#ffffff,#dcdcdc);color:#111;box-shadow:0 3px 0 #8a8a8a,0 4px 8px rgba(0,0,0,.4),inset 0 1px 0 #fff}
+.seg span,.segtop button{transition:transform .08s}
+.seg label:active span,.segtop button:active{transform:translateY(2px)}
+nav .add{background:linear-gradient(#ffc233,#f2a600);box-shadow:0 5px 0 #a86f00,0 8px 16px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.5);transition:transform .08s,box-shadow .08s}
+nav .add:active{transform:translateY(4px);box-shadow:0 1px 0 #a86f00,0 3px 6px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.5)}
+.ampm i{background:linear-gradient(#ffc233,#f2a600);box-shadow:0 2px 0 #a86f00,inset 0 1px 0 rgba(255,255,255,.5)}
+
+#nuevaVer{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:24px;opacity:0;transition:opacity .2s}
+#nuevaVer.on{opacity:1}
+#nuevaVer .nc{width:100%;max-width:360px;background:var(--surface-1);border:1px solid var(--line);border-radius:20px;padding:22px 18px 16px;text-align:center;transform:scale(.9);transition:transform .25s cubic-bezier(.3,1.4,.6,1)}
+#nuevaVer.on .nc{transform:none}
+#nuevaVer .ic{font-size:44px;line-height:1}
+#nuevaVer h3{margin:10px 0 4px;font-size:19px}
+#nuevaVer .vv{color:var(--accent);font-weight:700;font-size:13px;margin-bottom:10px}
+#nuevaVer ul{text-align:left;margin:0 0 16px;padding-left:20px;color:var(--text-secondary);font-size:14px;line-height:1.5}
 </style>
 </head>
 <body>
@@ -849,7 +877,28 @@ let FBA = null;
 async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 'Toca otra vez para cerrar sesión')) return; if (FBA) await FBA.salir(); ['ag_sesion', 'ag_movs_nube', 'ag_agenda_nube'].forEach(k => localStorage.removeItem(k)); location.reload(); }
 
 /* ================= vistas ================= */
+/* ================= aviso de versión nueva ================= */
+const VERSION = '3.7';
+const NOVEDADES = [
+  'Botones nuevos en 3D: se hunden al tocarlos',
+  'Reloj nuevo para escoger la hora, con switch AM / PM',
+  'Avisos aunque la app esté cerrada'
+];
+function revisarVersion() {
+  if ($('#login') || $('#nuevaVer')) return;
+  const antes = localStorage.getItem('ag_ver');
+  if (antes === VERSION) return;
+  localStorage.setItem('ag_ver', VERSION);
+  if (!antes && !localStorage.getItem('ag_me') && !localStorage.getItem('ag_cloud')) return;   // recién instalada: no hace falta avisar
+  const el = document.createElement('div'); el.id = 'nuevaVer';
+  el.innerHTML = `<div class="nc"><div class="ic">🚀</div><h3>Se actualizó la app</h3><div class="vv">Versión ${VERSION}</div>
+    ${NOVEDADES.length ? `<ul>${NOVEDADES.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+    <button class="btn pri" id="verOk">Aceptar</button></div>`;
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
+  $('#verOk').onclick = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 200); };
+}
 function render() {
+  setTimeout(revisarVersion, 600);
   let vb = document.getElementById('vistaBar');
   if (S.vista && !vb) { vb = document.createElement('button'); vb.id = 'vistaBar'; vb.onclick = () => verComo(false); document.body.appendChild(vb); }
   if (vb) { if (S.vista) { vb.innerHTML = `👁️ Viendo como <b>${esc(nom('b'))}</b> · toca para salir`; const hd = document.querySelector('header'); vb.style.top = ((hd ? hd.getBoundingClientRect().bottom : 60) + 8) + 'px'; } else vb.remove(); }
@@ -1080,7 +1129,7 @@ service cloud.firestore {
       ${esAdmin() ? `<label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>` : ''}
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v3.6 · candado: ${txtCandado()}</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v${VERSION} · candado: ${txtCandado()}</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
