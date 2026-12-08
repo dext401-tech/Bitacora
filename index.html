@@ -196,7 +196,8 @@ if (S.aj.a === 'Moises') { S.aj.a = 'Moy'; store('ag_aj', S.aj); }
 const SW_DEF = { caja: true, inicial: true, retiros: true, camioneta: true, mitad: true };
 const sw = k => Object.assign({}, SW_DEF, S.aj.sw || {})[k];
 const movs = () => S.cloud ? S.nubeMovs : S.local;
-const agenda = () => S.cloud ? S.nubeAg : S.localAg;
+const agendaRaw = () => S.cloud ? S.nubeAg : S.localAg;
+const agenda = () => agendaRaw().filter(a => !a.borrado);
 const nom = k => S.aj[k] || (k === 'a' ? 'Socio A' : 'Socio B');
 const otro = k => k === 'a' ? 'b' : 'a';
 const COLOR = { a: 'var(--series-1)', b: 'var(--series-2)' };
@@ -290,7 +291,20 @@ function borrar(id) {
   else { S.local = S.local.filter(x => x.id !== id); store('ag_movs', S.local); }
   render(); return true;
 }
+let ajPrev = JSON.parse(JSON.stringify(S.aj));
+function difAjustes(a, b) {
+  const c = [];
+  if (a.a !== b.a || a.b !== b.b) c.push('nombres');
+  if (num(a.pctA) !== num(b.pctA)) c.push(`% de reparto (${num(b.pctA)}/${100 - num(b.pctA)})`);
+  if (JSON.stringify(a.sw || {}) !== JSON.stringify(b.sw || {})) c.push('secciones del dinero');
+  if (num(a.iniA) !== num(b.iniA) || num(a.iniB) !== num(b.iniB) || (a.cajaDesde || '') !== (b.cajaDesde || '')) c.push('dinero inicial');
+  if ((a.pagoNombre || '') !== (b.pagoNombre || '') || num(a.pagoMonto) !== num(b.pagoMonto) || num(a.pagoDia) !== num(b.pagoDia) || num(a.pagoTotal) !== num(b.pagoTotal) || num(a.pagoPrevios) !== num(b.pagoPrevios)) c.push(`pago de ${(b.pagoNombre || 'camioneta').toLowerCase()}${num(a.pagoMonto) !== num(b.pagoMonto) ? ' (' + money(num(b.pagoMonto) || 12500) + ')' : ''}`);
+  return c.join(', ');
+}
 function guardarAjustes() {
+  const cambio = difAjustes(ajPrev, S.aj);
+  if (cambio) S.aj = Object.assign({}, S.aj, { editPor: S.me || 'a', actualizado: Date.now(), cambio });
+  ajPrev = JSON.parse(JSON.stringify(S.aj));
   store('ag_aj', S.aj);
   if (S.cloud && FB) FB.saveAj(limpiar(S.aj)).catch(e => errorNube(e));
 }
@@ -344,12 +358,21 @@ async function conectarNube() {
     const colAg = fs.collection(db, 'negocios', S.cloud.code, 'agenda');
     FB.saveAg = a => fs.setDoc(fs.doc(colAg, a.id), a);
     FB.delAg = id => fs.deleteDoc(fs.doc(colAg, id));
+    const pingDoc = fs.doc(db, 'negocios', S.cloud.code, 'ajustes', 'ping');
+    FB.ping = d => fs.setDoc(pingDoc, d);
+    fs.onSnapshot(pingDoc, s => {
+      if (!s.exists()) return; const d = s.data();
+      if (!d || d.de === S.me || !d.ts || d.ts < ARRANQUE - 60000 || _avisados.has('ping:' + d.id)) return;
+      _avisados.add('ping:' + d.id);
+      const txt = `🔔 Prueba de ${nom(d.de)}: ¿te llegó? (${fmtTs(d.ts)})`;
+      toast(txt); avisoCel(txt);
+    }, () => { });
     fs.onSnapshot(colAg, snap => {
       S.nubeAg = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
       store('ag_agenda_nube', S.nubeAg); render(); revisarAvisos();
     }, errorNube);
     fs.onSnapshot(ajDoc, s => {
-      if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); store('ag_aj', S.aj); render(); }
+      if (s.exists()) { S.aj = Object.assign(S.aj, s.data()); ajPrev = JSON.parse(JSON.stringify(S.aj)); store('ag_aj', S.aj); render(); revisarAvisos(); }
       else if (!s.metadata.fromCache) FB.saveAj(limpiar(S.aj)).catch(() => { });
     }, errorNube);
   } catch (e) { errorNube(e); }
@@ -502,6 +525,7 @@ function descNov(x, esAg) {
   const q = nom(editor(x));
   if (esAg) {
     const t = (x.grupo || x.lugar || 'evento') + ' (' + fechaLarga(x.fecha) + ')';
+    if (x.borrado) return { area: 'agenda', txt: `${q} borró de la agenda ${t}` };
     if (x.estado === 'hecho') return { area: 'agenda', txt: `${q} registró que ya se hizo ${t}` };
     if (x.estado === 'cancelado') return { area: 'agenda', txt: `${q} canceló ${t}` };
     if (x.agCreado && Math.abs((x.actualizado || 0) - x.agCreado) < 2000) return { area: 'agenda', txt: `${q} agendó ${t}` };
@@ -521,7 +545,8 @@ function novedades() {
   const visto = num(localStorage.getItem('ag_visto')) || 0;
   const l = [];
   for (const x of movs()) if ((x.actualizado || 0) > visto && editor(x) && editor(x) !== S.me) l.push(Object.assign({ t: x.actualizado }, descNov(x, false)));
-  for (const x of agenda()) if ((x.actualizado || 0) > visto && editor(x) && editor(x) !== S.me) l.push(Object.assign({ t: x.actualizado }, descNov(x, true)));
+  for (const x of agendaRaw()) if ((x.actualizado || 0) > visto && editor(x) && editor(x) !== S.me) l.push(Object.assign({ t: x.actualizado }, descNov(x, true)));
+  if ((S.aj.actualizado || 0) > visto && S.aj.editPor && S.aj.editPor !== S.me && S.aj.cambio) l.push({ t: S.aj.actualizado, area: 'dinero', txt: `${nom(S.aj.editPor)} cambió en Ajustes: ${S.aj.cambio}` });
   return l.sort((a, b) => b.t - a.t);
 }
 function marcarVisto() { localStorage.setItem('ag_visto', String(Date.now())); render(); }
@@ -531,6 +556,22 @@ function novedadesCard() {
   return `<div class="card nov"><h2>🔔 Novedades desde tu última vez (${n.length})</h2><ul>${n.slice(0, 8).map(x => `<li>${esc(x.txt)}</li>`).join('')}</ul>${n.length > 8 ? `<div class="muted">y ${n.length - 8} más…</div>` : ''}
     <div class="btns"><button class="btn" onclick="marcarVisto()">✓ Ya lo vi</button>${permiso ? `<button class="btn sm" style="width:100%" onclick="pedirAvisos()">Activar avisos del cel</button>` : ''}</div></div>`;
 }
+function avisoCel(body) {
+  if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+  if (navigator.serviceWorker) navigator.serviceWorker.ready.then(r => r.showNotification('🔊 Audio Gallardo', { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'ag-' + Date.now() })).catch(() => { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } });
+  else { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } }
+  return true;
+}
+function probarAqui() {
+  if (!('Notification' in window)) { toast('Este navegador no soporta avisos'); return; }
+  if (Notification.permission !== 'granted') { toast('Primero activa los avisos del cel'); pedirAvisos(); return; }
+  avisoCel('🔔 Prueba: si ves esto, los avisos funcionan en este cel ✅'); toast('Aviso de prueba enviado a este cel');
+}
+function probarSocio() {
+  if (!S.cloud || !FB || !FB.ping) { toast('Primero conecta la nube'); return; }
+  if (!S.me) { toast('Escoge de quién es este cel'); return; }
+  FB.ping({ de: S.me, ts: Date.now(), id: uid() }).then(() => toast(`Aviso de prueba enviado a ${nom(otro(S.me))}`)).catch(errorNube);
+}
 function pedirAvisos() {
   if (!('Notification' in window)) { toast('Este navegador no soporta avisos'); return; }
   Notification.requestPermission().then(p => { toast(p === 'granted' ? 'Avisos activados ✅' : 'No se activaron los avisos'); render(); });
@@ -538,10 +579,12 @@ function pedirAvisos() {
 function revisarAvisos() {
   if (!S.cloud || !S.me || !('Notification' in window) || Notification.permission !== 'granted') return;
   const nuevos = [];
-  for (const [lst, esAg] of [[movs(), false], [agenda(), true]]) for (const x of lst) {
+  for (const [lst, esAg] of [[movs(), false], [agendaRaw(), true]]) for (const x of lst) {
     const k = x.id + ':' + x.actualizado;
     if ((x.actualizado || 0) > ARRANQUE && editor(x) && editor(x) !== S.me && !_avisados.has(k)) { _avisados.add(k); nuevos.push(descNov(x, esAg)); }
   }
+  { const k = 'aj:' + S.aj.actualizado;
+    if ((S.aj.actualizado || 0) > ARRANQUE && S.aj.editPor && S.aj.editPor !== S.me && S.aj.cambio && !_avisados.has(k)) { _avisados.add(k); nuevos.push({ txt: `${nom(S.aj.editPor)} cambió en Ajustes: ${S.aj.cambio}` }); } }
   if (!nuevos.length || !navigator.serviceWorker) return;
   navigator.serviceWorker.ready.then(r => nuevos.slice(0, 3).forEach((d, i) => r.showNotification('🔊 Audio Gallardo', { body: d.txt, icon: 'icon-192.png', badge: 'icon-192.png', tag: 'ag-' + Date.now() + i }))).catch(() => { });
 }
@@ -676,6 +719,7 @@ service cloud.firestore {
     <label class="f"><span>WhatsApp de tu socio (con 52, opcional)</span><input id="tel" inputmode="tel" placeholder="52 33 1234 5678" value="${esc(S.tel)}"></label>
     <div class="muted">Si lo dejas vacío, WhatsApp te deja escoger el chat o grupo al mandar.</div>
     <label class="tg"><span><b>🕐 Formato 24 horas</b><small>Ver 13:00 en lugar de 1 pm (solo en este cel)</small></span><input type="checkbox" id="h24" ${localStorage.getItem('ag_24h') === '1' ? 'checked' : ''}><i></i></label>
+    ${'Notification' in window ? `<div class="btns"><div class="row"><button class="btn" onclick="probarAqui()">🔔 Probar en este cel</button>${S.cloud ? `<button class="btn" onclick="probarSocio()">📲 Probar con ${esc(nom(otro(S.me || 'a')))}</button>` : ''}</div></div>` : ''}
     ${'Notification' in window ? `<div class="btns"><button class="btn" onclick="pedirAvisos()">🔔 Avisos del cel: ${Notification.permission === 'granted' ? 'activados ✅' : Notification.permission === 'denied' ? 'bloqueados (actívalos en los permisos del sitio)' : 'toca para activar'}</button></div>` : ''}
   </div>
   <div class="card"><h2>Secciones del dinero</h2>
@@ -734,7 +778,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.2 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.3 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -810,15 +854,15 @@ function importarJSON(file) {
 /* ================= agenda ================= */
 function guardarAg(a) {
   a = limpiar(a); a.actualizado = Date.now(); if (!a.por) a.por = S.me || 'a'; a.editPor = S.me || 'a';
-  const l = agenda(); const i = l.findIndex(x => x.id === a.id); if (i < 0 && !a.agCreado) a.agCreado = a.actualizado; if (i >= 0) l[i] = a; else l.push(a);
+  const l = agendaRaw(); const i = l.findIndex(x => x.id === a.id); if (i < 0 && !a.agCreado) a.agCreado = a.actualizado; if (i >= 0) l[i] = a; else l.push(a);
   if (S.cloud) { store('ag_agenda_nube', S.nubeAg); if (FB && FB.saveAg) FB.saveAg(a).catch(errorNube); }
   else store('ag_agenda', S.localAg);
   render(); return a;
 }
 function borrarAg(id) {
-  if (S.cloud) { S.nubeAg = S.nubeAg.filter(x => x.id !== id); store('ag_agenda_nube', S.nubeAg); if (FB && FB.delAg) FB.delAg(id).catch(errorNube); }
-  else { S.localAg = S.localAg.filter(x => x.id !== id); store('ag_agenda', S.localAg); }
-  render();
+  const a = agendaRaw().find(x => x.id === id); if (!a) return;
+  if (S.cloud) guardarAg(Object.assign({}, a, { borrado: true })); // se marca como borrada para que el otro reciba el aviso
+  else { S.localAg = S.localAg.filter(x => x.id !== id); store('ag_agenda', S.localAg); render(); }
 }
 function hora12(hm) { if (!hm) return ''; const [h, mi] = hm.split(':').map(Number); if (localStorage.getItem('ag_24h') === '1') return pad(h) + ':' + pad(mi); return (h % 12 || 12) + (mi ? ':' + pad(mi) : '') + (h < 12 ? ' am' : ' pm'); }
 function finDe(a) {
