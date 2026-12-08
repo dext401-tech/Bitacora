@@ -478,7 +478,6 @@ function chartSonido(obj) {
 
 /* ================= vistas ================= */
 function render() {
-  if (!render._l) { render._l = true; try { autoLigar(); } finally { render._l = false; } }
   document.querySelectorAll('nav [data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === S.tab));
   $('#sub').textContent = S.me ? 'Este cel: ' + nom(S.me) : 'Bitácora de eventos';
   const v = $('#view');
@@ -649,6 +648,10 @@ service cloud.firestore {
       <button class="btn pri" onclick="conectarDesdeForm()">Conectar a la nube</button>
       ${S.estadoMsg ? `<div class="warn">${esc(S.estadoMsg)}</div>` : ''}`}
   </div>
+  ${!S.cloud ? `<div class="card"><h2>🧹 Empezar en blanco</h2>
+    <p class="muted" style="margin-top:0">Borra todos los eventos, gastos, pagos y la agenda de este cel (por ejemplo, las pruebas). Los nombres y ajustes se quedan. Solo se puede mientras no estén conectados a la nube.</p>
+    <label class="f"><span>Escribe BORRAR para confirmar</span><input id="confBorrar" autocomplete="off" placeholder="BORRAR"></label>
+    <button class="btn del" onclick="borrarTodo()">Borrar todo y empezar en blanco</button></div>` : ''}
   <div class="card"><h2>Respaldo</h2>
     <div class="btns">
       <button class="btn" onclick="exportarCSV()">Exportar a Excel (CSV)</button>
@@ -656,7 +659,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v1.6 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v1.7 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -690,6 +693,13 @@ function subirLocales(silencio) {
   S.local = []; store('ag_movs', S.local);
   const ags = S.localAg; S.localAg = []; store('ag_agenda', []); for (const a of ags) guardarAg(a);
   render(); if (!silencio || n) toast(n + ' registros subidos a la nube');
+}
+function borrarTodo() {
+  if (S.cloud) { toast('Con la nube conectada no se puede borrar todo'); return; }
+  if (($('#confBorrar').value || '').trim().toUpperCase() !== 'BORRAR') { toast('Escribe BORRAR para confirmar'); return; }
+  ['ag_movs', 'ag_agenda', 'ag_movs_nube', 'ag_agenda_nube'].forEach(k => localStorage.removeItem(k));
+  const aj = Object.assign({}, S.aj); delete aj.iniA; delete aj.iniB; delete aj.cajaDesde; store('ag_aj', aj);
+  toast('Listo, todo en blanco'); setTimeout(() => location.reload(), 600);
 }
 function desconectar() {
   if (!confirmar('desc', 'Toca otra vez para desconectar')) return;
@@ -973,7 +983,7 @@ function detalleAg(id) {
   const tel = (a.telCliente || '').replace(/[^\d+]/g, '');
   abrir('📅 ' + esc(a.grupo || a.lugar || 'Evento'), `${est}<div class="det">${rows.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<div>${k}</div><div>${esc(v)}</div>`).join('')}</div>
   <div class="btns">
-    ${!a.estado ? `<button class="btn pri" onclick="registrarAg('${id}')">✅ Ya se hizo → registrar en bitácora</button>` : ''}
+    ${!a.estado ? (a.fecha <= hoy() ? `<button class="btn pri" onclick="registrarAg('${id}')">✅ Ya se hizo → registrar en bitácora</button>` : `<div class="muted" style="text-align:center">Se podrá registrar en la bitácora a partir del ${esc(fechaLarga(a.fecha))}</div>`) : ''}
     ${ev ? `<button class="btn" onclick="detalle('${ev.id}')">Ver el registro en la bitácora</button>` : ''}
     ${a.ubicacion ? `<a class="btn" style="text-align:center;text-decoration:none" href="${esc(mapsUrl(a.ubicacion))}" target="_blank">📍 Cómo llegar</a>` : ''}
     ${botonesCal(id)}
@@ -1081,6 +1091,7 @@ function formEvento(id, pre) {
     e.preventDefault();
     const d = Object.fromEntries(new FormData(f));
     if (!d.grupo.trim() && !d.lugar.trim()) { toast('Pon al menos el grupo o el evento'); return; }
+    if (d.fecha > hoy()) { toast('Ese evento todavía no pasa: agéndalo en la Agenda y regístralo cuando llegue el día'); return; }
     if (!d.sonido) { toast('Escoge cuánto sonido se puso'); return; }
     if (!num(d.cobrado)) { toast('Falta lo cobrado'); return; }
     const mov = { id: d.id || uid(), tipo: 'evento', fecha: d.fecha, grupo: d.grupo.trim(), lugar: d.lugar.trim(), fue: d.fue, sonido: d.sonido, horas: num(d.horas), precioHora: num(d.precioHora), cobrado: num(d.cobrado), gasolina: num(d.gasolina), staff: num(d.staff), comida: num(d.comida), otros: num(d.otros), cobro: d.cobro, pago: d.pago, anticipo: num(d.anticipo), anticipoDe: num(d.anticipo) ? d.anticipoDe : '', agendaId: d.agendaId || '', notas: d.notas.trim() };
