@@ -105,7 +105,11 @@ pre{background:#0c0c0c;border-radius:8px;padding:10px;overflow:auto;font-size:11
 .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
 .cal .h{font-size:11px;color:var(--text-secondary);text-align:center;padding-bottom:2px}
 .cal .d{aspect-ratio:1;background:var(--surface-2);border:0;border-radius:10px;color:var(--text-primary);font:600 14px inherit;font-family:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0}
-.cal .d.hoy{outline:1px solid var(--accent)} .cal .d.sel{background:var(--text-primary);color:#111} .cal .d.out{visibility:hidden}
+.cal .d.hoy{box-shadow:inset 0 0 0 2px var(--accent)} .cal .d.sel{outline:2px solid var(--text-primary);outline-offset:1px} .cal .d.out{visibility:hidden}
+.cal .d.oc{color:#fff} .cal .d.oc .dots i{box-shadow:0 0 0 1px #fff} .cal .d.past{opacity:.55}
+.colores{display:flex;gap:10px;flex-wrap:wrap} .colores input{display:none}
+.colores span{display:block;width:34px;height:34px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px #444}
+.colores input:checked+span{border-color:#fff}
 .dots{display:flex;gap:2px;height:6px} .dots i{width:6px;height:6px;border-radius:50%;display:block}
 .calnav{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px} .calnav b{text-transform:capitalize;font-size:16px}
 .fb{width:46px;text-align:center;flex:none;background:var(--surface-2);border-radius:10px;padding:4px 0;line-height:1.1} .fb b{display:block;font-size:18px} .fb small{font-size:10px;color:var(--text-secondary);text-transform:uppercase}
@@ -160,6 +164,8 @@ const creadoDe = m => m.creadoMs || m.actualizado || 0;
 const restante = m => creadoDe(m) + CANDADO - Date.now();
 const cerrado = m => restante(m) <= 0;
 const fmtRest = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(t / 60) + ':' + pad(t % 60); };
+const COLORES = [['rojo', '#e5484d'], ['naranja', '#e76624'], ['amarillo', '#d28e05'], ['verde', '#0aac23'], ['azul', '#338ced'], ['morado', '#8b6cf0']];
+const colorAg = a => (COLORES.find(c => c[0] === a.color) || COLORES[0])[1];
 const SONIDOS = ['Monitores', '1 Lado', '1 X Lado', '2 X Lado'];
 const valorCorr = m => num(m.monto) * (m.signo === '-' ? -1 : 1);
 
@@ -583,7 +589,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v1.3 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v1.4 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -688,6 +694,17 @@ function gcalUrl(a) {
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(tituloAg(a)) + '&dates=' + icsT(ini) + '/' + icsT(fin) +
     '&details=' + encodeURIComponent(lineasAg(a).join('\n')) + '&location=' + encodeURIComponent(a.ubicacion ? mapsUrl(a.ubicacion) : (a.lugar || ''));
 }
+function calIntent(a) {
+  const { ini, fin } = agFechas(a); const e = encodeURIComponent;
+  return 'intent:#Intent;action=android.intent.action.INSERT;type=vnd.android.cursor.dir/event;S.title=' + e(tituloAg(a)) +
+    ';S.eventLocation=' + e(a.ubicacion ? mapsUrl(a.ubicacion) : (a.lugar || '')) + ';S.description=' + e(lineasAg(a).join('\n')) +
+    ';l.beginTime=' + ini.getTime() + ';l.endTime=' + fin.getTime() + ';end';
+}
+function botonesCal(id) {
+  const a = agenda().find(x => x.id === id);
+  return `<a class="btn" style="text-align:center;text-decoration:none" href="${calIntent(a)}">📅 Agregar a mi calendario</a>
+    <button class="btn sm" style="width:100%;background:transparent;color:var(--text-secondary)" onclick="compartirIcs('${id}')">¿No abrió el calendario? Descargar archivo</button>`;
+}
 function icsAg(a) {
   const { ini, fin } = agFechas(a); const e = t => String(t || '').replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
   return ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Audio Gallardo//Bitacora//ES', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
@@ -698,14 +715,13 @@ function icsAg(a) {
 async function compartirIcs(id) {
   const a = agenda().find(x => x.id === id); if (!a) return;
   const txt = icsAg(a), name = 'evento-' + a.fecha + '.ics';
-  try { const f = new File([txt], name, { type: 'text/calendar' }); if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: tituloAg(a) }); return; } }
-  catch (e) { if (e && e.name === 'AbortError') return; }
   descargar(name, txt, 'text/calendar');
+  toast('Descargado: tócalo en la notificación y elige Calendario');
 }
 function itemAg(a) {
   const [y, m, d] = a.fecha.split('-').map(Number); const dt = new Date(y, m - 1, d);
   const est = a.estado === 'hecho' ? ' ✅' : a.estado === 'cancelado' ? ' ❌' : '';
-  return `<button class="item ${a.estado === 'cancelado' ? 'cancel' : ''}" onclick="detalleAg('${a.id}')" style="box-shadow:inset 3px 0 0 ${a.quien ? COLOR[a.quien] : '#555'}">
+  return `<button class="item ${a.estado === 'cancelado' ? 'cancel' : ''}" onclick="detalleAg('${a.id}')" style="box-shadow:inset 4px 0 0 ${colorAg(a)}">
     <div class="fb"><small>${DIAS[dt.getDay()]}</small><b>${d}</b><small>${MESES[m - 1]}</small></div>
     <div style="min-width:0"><div class="t">${esc((a.grupo || a.lugar || 'Evento') + est)}</div><div class="s">${esc(horarioAg(a))}</div><div class="s">${esc([a.sonido, a.quien ? 'va ' + nom(a.quien) : 'sin asignar', a.lugar && a.grupo ? a.lugar : ''].filter(Boolean).join(' · '))}</div></div>
     <div class="m">${totalAg(a) ? money(totalAg(a)) : ''}${num(a.anticipo) ? `<small>anticipo ${money(num(a.anticipo))}</small>` : ''}</div></button>`;
@@ -725,11 +741,12 @@ function vAgenda() {
   for (let i = 0; i < startDow; i++) cal += '<div class="d out"></div>';
   for (let d = 1; d <= dias; d++) {
     const k = `${y}-${pad(m)}-${pad(d)}`; const ev = porDia[k] || [];
-    cal += `<button class="d ${k === h ? 'hoy' : ''} ${k === S.agDia ? 'sel' : ''}" onclick="S.agDia=S.agDia==='${k}'?'':'${k}';render()">${d}<span class="dots">${ev.slice(0, 3).map(a => `<i style="background:${a.quien ? COLOR[a.quien] : '#888'}"></i>`).join('')}</span></button>`;
+    ev.sort((p, q) => (p.hora || '').localeCompare(q.hora || ''));
+    cal += `<button class="d ${k === h ? 'hoy' : ''} ${k === S.agDia ? 'sel' : ''} ${ev.length ? 'oc' : ''} ${ev.length && k < h ? 'past' : ''}" ${ev.length ? `style="background:${colorAg(ev[0])}"` : ''} onclick="S.agDia=S.agDia==='${k}'?'':'${k}';render()">${d}<span class="dots">${ev.length > 1 ? ev.slice(0, 3).map(a => `<i style="background:${colorAg(a)}"></i>`).join('') : ''}</span></button>`;
   }
   const mv = n => { const x = new Date(y, m - 1 + n, 1); return x.getFullYear() + '-' + pad(x.getMonth() + 1); };
   let out = `<div class="card"><div class="calnav"><button class="btn sm" onclick="S.agMes='${mv(-1)}';S.agDia='';render()">‹</button><b>${MESES_L[m - 1]} ${y}</b><button class="btn sm" onclick="S.agMes='${mv(1)}';S.agDia='';render()">›</button></div><div class="cal">${cal}</div>
-    <div class="muted" style="margin-top:8px;display:flex;gap:12px"><span><span class="sw" style="background:${COLOR.a}"></span> ${esc(nom('a'))}</span><span><span class="sw" style="background:${COLOR.b}"></span> ${esc(nom('b'))}</span><span><span class="sw" style="background:#888"></span> sin asignar</span></div></div>`;
+    <div class="muted" style="margin-top:8px">Los días pintados ya tienen algo agendado. Toca un día para verlo.</div></div>`;
   const pend = pendientesPorRegistrar();
   if (pend.length) out += `<div class="card" style="border-color:var(--accent)"><h2>⚠️ Ya pasaron y no se han registrado</h2>${pend.sort((a, b) => a.fecha.localeCompare(b.fecha)).map(itemAg).join('')}<div class="muted">Ábrelos y toca "Ya se hizo → registrar", o márcalos como cancelados.</div></div>`;
   if (S.agDia) {
@@ -746,7 +763,7 @@ function vAgenda() {
 }
 function formAgenda(id, fechaPre) {
   const a = id ? agenda().find(x => x.id === id) : null; const me = S.me || 'a';
-  const v = Object.assign({ fecha: fechaPre || hoy(), hora: '', horas: '', grupo: '', lugar: '', ubicacion: '', sonido: '', quien: me, precioHora: '', total: '', anticipo: '', anticipoDe: me, cliente: '', telCliente: '', notas: '' }, a || {});
+  const v = Object.assign({ fecha: fechaPre || hoy(), hora: '', horas: '', grupo: '', lugar: '', ubicacion: '', sonido: '', quien: me, color: 'rojo', precioHora: '', total: '', anticipo: '', anticipoDe: me, cliente: '', telCliente: '', notas: '' }, a || {});
   const manual = a && num(a.total) && Math.abs(num(a.total) - num(a.horas) * num(a.precioHora)) > 0.5;
   const grupos = [...new Set(movs().concat(agenda()).filter(x => x.grupo).map(x => x.grupo.trim()))].sort();
   const ultimoPrecio = so => movs().filter(x => x.tipo === 'evento' && num(x.precioHora) && (!so || x.sonido === so)).sort((p, q) => (q.fecha || '').localeCompare(p.fecha || ''))[0];
@@ -759,6 +776,7 @@ function formAgenda(id, fechaPre) {
     <label class="f"><span>Evento / lugar</span><input name="lugar" value="${esc(v.lugar)}" placeholder="Ej. Boda en Tlajomulco"></label>
     <label class="f"><span>Ubicación (pega el link de Google Maps o escribe la dirección)</span><div class="row" style="gap:6px"><input name="ubicacion" value="${esc(v.ubicacion)}" placeholder="https://maps.app.goo.gl/…" style="flex:1"><button type="button" class="btn sm" style="flex:none" id="pegarUb">📋 Pegar</button></div></label>
     <label class="f"><span>¿Quién va?</span>${seg('quien', v.quien)}</label>
+    <div class="f" style="margin-bottom:10px"><span class="lbl" style="display:block;margin:0 0 6px 2px">Color en la agenda</span><div class="colores">${COLORES.map(([n, c]) => `<label title="${n}"><input type="radio" name="color" value="${n}" ${(v.color || 'rojo') === n ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
     <label class="f"><span>Sonido</span><div class="seg s4">${SONIDOS.map(k => `<label><input type="radio" name="sonido" value="${k}" ${v.sonido === k ? 'checked' : ''}><span>${k}</span></label>`).join('')}</div></label>
     <div class="sec">Lo acordado</div>
     <div class="row"><label class="f"><span>Precio por hora</span><input name="precioHora" type="number" inputmode="decimal" min="0" value="${esc(v.precioHora)}" placeholder="0"></label><label class="f"><span>Total acordado</span><input name="total" type="number" inputmode="decimal" min="0" value="${esc(v.total)}" placeholder="0"></label></div>
@@ -790,10 +808,10 @@ function formAgenda(id, fechaPre) {
     e.preventDefault(); const d = Object.fromEntries(new FormData(f));
     if (!d.grupo.trim() && !d.lugar.trim()) { toast('Pon al menos el grupo o el evento'); return; }
     if ($('#choque').textContent && !confirmar('choque', 'Ese día ya hay algo agendado. Toca Agendar otra vez para guardar de todos modos')) return;
-    const ag = Object.assign({}, a || {}, { id: a ? a.id : uid(), fecha: d.fecha, hora: d.hora, horas: num(d.horas), grupo: d.grupo.trim(), lugar: d.lugar.trim(), ubicacion: d.ubicacion.trim(), sonido: d.sonido || '', quien: d.quien, precioHora: num(d.precioHora), total: num(d.total), anticipo: num(d.anticipo), anticipoDe: num(d.anticipo) ? d.anticipoDe : '', cliente: d.cliente.trim(), telCliente: d.telCliente.trim(), notas: d.notas.trim() });
+    const ag = Object.assign({}, a || {}, { id: a ? a.id : uid(), fecha: d.fecha, hora: d.hora, horas: num(d.horas), grupo: d.grupo.trim(), lugar: d.lugar.trim(), ubicacion: d.ubicacion.trim(), sonido: d.sonido || '', quien: d.quien, color: d.color || 'rojo', precioHora: num(d.precioHora), total: num(d.total), anticipo: num(d.anticipo), anticipoDe: num(d.anticipo) ? d.anticipoDe : '', cliente: d.cliente.trim(), telCliente: d.telCliente.trim(), notas: d.notas.trim() });
     const g = guardarAg(ag);
     abrir('Agendado ✅', `<div class="resumen" style="grid-template-columns:1fr"><span style="white-space:pre-wrap;font-size:13px">${esc(textoAg(g))}</span></div>
-    <div class="btns"><a class="btn" style="text-align:center;text-decoration:none" href="${gcalUrl(g)}" target="_blank">📅 Agregar a Google Calendar</a>
+    <div class="btns">${botonesCal(g.id)}
     <a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoAg(g))}" target="_blank">Mandar por WhatsApp</a>
     <button class="btn" onclick="cerrar()">Listo</button></div>`);
   });
@@ -811,8 +829,7 @@ function detalleAg(id) {
     ${!a.estado ? `<button class="btn pri" onclick="registrarAg('${id}')">✅ Ya se hizo → registrar en bitácora</button>` : ''}
     ${ev ? `<button class="btn" onclick="detalle('${ev.id}')">Ver el registro en la bitácora</button>` : ''}
     ${a.ubicacion ? `<a class="btn" style="text-align:center;text-decoration:none" href="${esc(mapsUrl(a.ubicacion))}" target="_blank">📍 Cómo llegar</a>` : ''}
-    <a class="btn" style="text-align:center;text-decoration:none" href="${gcalUrl(a)}" target="_blank">📅 Agregar a Google Calendar</a>
-    <button class="btn" onclick="compartirIcs('${id}')">📆 Otro calendario (Samsung, etc.)</button>
+    ${botonesCal(id)}
     <a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoAg(a))}" target="_blank">Mandar por WhatsApp</a>
     ${tel ? `<a class="btn" style="text-align:center;text-decoration:none" href="tel:${esc(tel)}">📞 Llamar al cliente</a>` : ''}
     <button class="btn" onclick="formAgenda('${id}')">✏️ Editar</button>
