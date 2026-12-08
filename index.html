@@ -787,7 +787,7 @@ service cloud.firestore {
       <label class="btn" style="text-align:center">Importar respaldo<input type="file" accept=".json,application/json" style="display:none" onchange="importarJSON(this.files[0])"></label>
     </div>
   </div>
-  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.4 · candado de ${CANDADO_MIN} min</p>`;
+  <p class="muted" style="text-align:center">Para instalarla: menú de Chrome ⋮ → <b>Agregar a pantalla principal</b>.<br>v2.5 · candado de ${CANDADO_MIN} min</p>`;
 }
 
 /* ================= acciones de ajustes ================= */
@@ -907,6 +907,7 @@ function lineasAg(a, neg) {
   if (a.quien) L.push(E('👤', 'Va', nom(a.quien)));
   if (totalAg(a)) L.push(E('💵', 'Acordado', money(totalAg(a)) + (num(a.precioHora) && num(a.horas) ? ` (${num(a.horas)} h × ${money(num(a.precioHora))})` : '')));
   if (num(a.anticipo)) L.push(E('💰', 'Anticipo', `${money(num(a.anticipo))} (lo recibió ${nom(a.anticipoDe)})`));
+  if (num(a.anticipo) && totalAg(a) > num(a.anticipo) && a.estado !== 'hecho') L.push(E('💵', 'Falta cobrar', money(totalAg(a) - num(a.anticipo))));
   if (a.cliente || a.telCliente) L.push(E('☎️', 'Cliente', [a.cliente, a.telCliente].filter(Boolean).join(' · ')));
   if (a.ubicacion) L.push(E('📍', 'Ubicación', mapsUrl(a.ubicacion)));
   if (a.notas) L.push(E('📝', 'Notas', a.notas));
@@ -1131,7 +1132,7 @@ function detalleAg(id) {
     .concat(a.cliente || a.telCliente ? [['Cliente', [a.cliente, a.telCliente].filter(Boolean).join(' · ')]] : []).concat(a.notas ? [['Notas', a.notas]] : []).concat(a.por ? [['Agendó', nom(a.por) + ' · ' + fmtTs(a.agCreado || a.actualizado)]] : []).concat(quienCuando(a, true).act ? [['Actualizó', nom(a.editPor || a.por) + ' · ' + fmtTs(a.actualizado)]] : []);
   const est = a.estado === 'hecho' ? '<div class="lockb">✅ Ya se hizo y está registrado en la bitácora</div>' : a.estado === 'cancelado' ? '<div class="lockb">❌ Cancelado</div>' : '';
   const tel = (a.telCliente || '').replace(/[^\d+]/g, '');
-  abrir('📅 ' + esc(a.grupo || a.lugar || 'Evento'), `${est}<div class="det">${rows.filter(([, v]) => v !== '' && v != null).map(([k, v]) => `<div>${k}</div><div>${esc(v)}</div>`).join('')}</div>
+  abrir('📅 ' + esc(a.grupo || a.lugar || 'Evento'), `${est}<div class="resumen" style="grid-template-columns:1fr;margin-bottom:4px"><span style="white-space:pre-wrap;font-size:14px;line-height:1.55">${waHtml(textoAg(a))}</span></div>
   <div class="btns">
     ${!a.estado ? (a.fecha <= hoy() ? `<button class="btn pri" onclick="registrarAg('${id}')">✅ Ya se hizo → registrar en bitácora</button>` : `<div class="muted" style="text-align:center">Se podrá registrar en la bitácora a partir del ${esc(fechaLarga(a.fecha))}</div>`) : ''}
     ${ev ? `<button class="btn" onclick="detalle('${ev.id}')">Ver el registro en la bitácora</button>` : ''}
@@ -1372,7 +1373,7 @@ function detalle(id) {
   const tit = { evento: '🎤 Evento', gasto: m.cat === 'camioneta' ? '🚚 Pago ' + (S.aj.pagoNombre || 'camioneta') : '🧾 Gasto', pago: '🤝 Pago', correccion: '✏️ Corrección', retiro: '💸 Retiro de caja', ajustecaja: '🛠️ Ajuste de caja' }[m.tipo];
   const fijo = m.tipo === 'ajustecaja';
   abrir(tit, `${fijo ? '<div class="lockb">🛠️ Registro automático: queda guardado quién movió la caja y cuándo.</div>' : lock ? `<div class="lockb">🔒 Cerrado: ya no se puede editar ni borrar. Si hay un error, agrega una corrección.</div>` : `<div class="lockb open">🔓 Puedes editar o borrar <b id="cd">${fmtRest(restante(m))}</b> min más</div>`}
-  <div class="det">${rows.map(([k, v]) => `<div>${k}</div><div>${esc(v)}</div>`).join('')}</div>
+  <div class="resumen" style="grid-template-columns:1fr;margin-bottom:4px"><span style="white-space:pre-wrap;font-size:14px;line-height:1.55">${waHtml(textoMov(m))}</span></div>
   ${corrs.length ? `<div class="sec">Correcciones</div>${corrs.map(c => `<button class="item" onclick="detalle('${c.id}')"><div class="ic">✏️</div><div style="min-width:0"><div class="t">${esc(c.concepto)}</div><div class="s">${esc(fechaLarga(c.fecha))} · ${esc(nom(c.quien))}</div></div><div class="m">${valorCorr(c) >= 0 ? '+' : ''}${money(valorCorr(c))}</div></button>`).join('')}${m.tipo === 'evento' ? `<div class="resumen"><span>Ganancia ya corregida</span><b>${money(montoMov(m) + corrs.reduce((s, c) => s + valorCorr(c), 0))}</b></div>` : ''}` : ''}
   <div class="btns"><a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank">Mandar por WhatsApp</a>
   ${lock || fijo ? '' : `<button class="btn" onclick="${ed}">✏️ Editar</button>
