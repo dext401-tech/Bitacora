@@ -9,9 +9,9 @@
 function aplicarTema() {
   var t = localStorage.getItem('ag_tema') || 'oscuro';
   var claro = t === 'claro' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
-  document.documentElement.setAttribute('data-tema', claro ? 'claro' : 'oscuro');
+  document.documentElement.setAttribute('data-tema', claro ? 'claro' : t === 'oled' ? 'oled' : 'oscuro');
   document.documentElement.setAttribute('data-color', localStorage.getItem('ag_color') || 'naranja');
-  var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', claro ? '#ffffff' : '#121212');
+  var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', claro ? '#ffffff' : t === 'oled' ? '#000000' : '#121212');
 }
 aplicarTema();
 if (window.matchMedia) try { matchMedia('(prefers-color-scheme: light)').addEventListener('change', aplicarTema); } catch (e) { }
@@ -258,6 +258,47 @@ html[data-color="verde"]{--accent:#14b85a;--ac1:#3fdc7c;--ac3:#0b7a3a;--ac-ink:#
 html[data-color="rojo"]{--accent:#d9161c;--ac1:#ff3b30;--ac3:#860a0e;--ac-ink:#fff;--ac-glow:rgba(217,22,28,.32);--ac-text:#c0141a;--bub:#3f0b0c;--bub-b:#7d1416;--bub-l:#ffd6d6;--bub-lb:#ec8a8a}
 html[data-color="morado"]{--accent:#8b6cf0;--ac1:#ab8dff;--ac3:#5a3fb3;--ac-ink:#fff;--ac-glow:rgba(139,108,240,.3);--ac-text:#6a4bd6;--bub:#2a1f4a;--bub-b:#4f3d8a;--bub-l:#e6ddff;--bub-lb:#bba8f5}
 html[data-color="rosa"]{--accent:#e24d8b;--ac1:#ff80b8;--ac3:#9c2a5c;--ac-ink:#fff;--ac-glow:rgba(226,77,139,.3);--ac-text:#c2306f;--bub:#3d1428;--bub-b:#7a2a52;--bub-l:#ffdcec;--bub-lb:#f0a0c4}
+
+/* ===== tema negro (OLED): súper oscuro ===== */
+html[data-tema="oled"]{--bg:#000;--surface-1:#000;--surface-2:#0a0a0a;--line:#1b1b1b;--text-primary:#e6e6e6;--text-secondary:#8a8a8a}
+html[data-tema="oled"] header{background:#000;border-bottom-color:#141414}
+html[data-tema="oled"] nav{background:#000;border-top-color:#141414}
+html[data-tema="oled"] #sheet .in,html[data-tema="oled"] #reloj .rc,html[data-tema="oled"] #nuevaVer .nc{background:#000;border-color:#1b1b1b}
+html[data-tema="oled"] .card,html[data-tema="oled"] .item{background:#000;border-color:#1b1b1b}
+html[data-tema="oled"] input,html[data-tema="oled"] select,html[data-tema="oled"] textarea{background:#0a0a0a;border-color:#1f1f1f}
+html[data-tema="oled"] .btn,html[data-tema="oled"] .x,html[data-tema="oled"] .chip,html[data-tema="oled"] .hbtn,html[data-tema="oled"] #reloj .g button{background:linear-gradient(#141414,#0b0b0b);border:1px solid #1c1c1c;box-shadow:0 4px 0 #000,0 0 0 1px #000,inset 0 1px 0 rgba(255,255,255,.06)}
+html[data-tema="oled"] .btn:active,html[data-tema="oled"] .x:active,html[data-tema="oled"] .chip:active,html[data-tema="oled"] .hbtn:active,html[data-tema="oled"] #reloj .g button:active{box-shadow:0 1px 0 #000,inset 0 1px 0 rgba(255,255,255,.06)}
+html[data-tema="oled"] .btn.pri,html[data-tema="oled"] #reloj .g button.on,html[data-tema="oled"] .chip.on{background:linear-gradient(var(--ac1),var(--accent));border-color:transparent;box-shadow:0 4px 0 var(--ac3),0 0 14px var(--ac-glow),inset 0 1px 0 rgba(255,255,255,.5)}
+html[data-tema="oled"] .btn.wa{background:linear-gradient(#2fd35a,#1fa847);border-color:transparent;box-shadow:0 4px 0 #11702c,inset 0 1px 0 rgba(255,255,255,.35)}
+html[data-tema="oled"] .btn.del{background:linear-gradient(#1e0808,#140505);border-color:#3a1212;color:#ff7b7b}
+html[data-tema="oled"] .seg,html[data-tema="oled"] .segtop{background:#0a0a0a}
+html[data-tema="oled"] .bub.el{background:#0f0f0f}
+html[data-tema="oled"] .tile{background:#0a0a0a}
+html[data-tema="oled"] pre{background:#000}
+
+#hoyEv{position:fixed;inset:0;z-index:65;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;opacity:0;transition:opacity .2s}
+#hoyEv.on{opacity:1}
+#hoyEv .hc{width:100%;max-width:420px;max-height:88vh;overflow:auto;background:var(--surface-1);border:1px solid var(--line);border-radius:22px;padding:18px 16px 14px;transform:translateY(16px) scale(.97);transition:transform .25s cubic-bezier(.3,1.3,.6,1)}
+#hoyEv.on .hc{transform:none}
+#hoyEv h3{margin:0 0 2px;font-size:20px;display:flex;align-items:center;gap:8px}
+#hoyEv .fe{color:var(--text-secondary);font-size:13px;margin-bottom:12px}
+#hoyEv .ev{background:var(--surface-2);border-radius:16px;padding:12px 12px 10px;margin-bottom:10px;border-left:4px solid var(--accent)}
+#hoyEv .ev b.g{font-size:18px;display:block}
+#hoyEv .ev .l{color:var(--text-secondary);font-size:14px;margin:1px 0 6px}
+#hoyEv .ev .h{font-size:14px;line-height:1.55}
+#hoyEv .ev .falta{display:inline-block;margin-top:6px;background:var(--accent);color:var(--ac-ink);font-weight:700;font-size:12px;border-radius:99px;padding:3px 10px}
+#hoyEv .ev .btns{margin-top:10px}
+html[data-tema="oled"] #hoyEv .hc{background:#000}
+
+/* luz neón alrededor de la tarjeta de hoy (toma el color de la app) */
+#hoyEv .hc{border:2px solid var(--ac1);box-shadow:0 0 4px var(--ac1),0 0 14px var(--accent),0 0 34px var(--accent),0 0 70px var(--ac-glow),inset 0 0 14px var(--ac-glow);animation:neonOn 1s linear both,neon 2.6s ease-in-out 1s infinite}
+#hoyEv h3{text-shadow:0 0 6px var(--accent),0 0 16px var(--ac-glow)}
+#hoyEv .falta{box-shadow:0 0 10px var(--accent)}
+@keyframes neon{0%,100%{box-shadow:0 0 4px var(--ac1),0 0 14px var(--accent),0 0 34px var(--accent),0 0 70px var(--ac-glow),inset 0 0 14px var(--ac-glow)}50%{box-shadow:0 0 6px var(--ac1),0 0 22px var(--accent),0 0 50px var(--accent),0 0 100px var(--accent),inset 0 0 20px var(--ac-glow)}}
+@keyframes neonOn{0%{border-color:transparent;box-shadow:none}12%{border-color:var(--ac1);box-shadow:0 0 14px var(--accent),0 0 34px var(--accent)}18%{border-color:transparent;box-shadow:none}30%{border-color:var(--ac1);box-shadow:0 0 14px var(--accent),0 0 34px var(--accent)}36%{border-color:transparent;box-shadow:none}55%,100%{border-color:var(--ac1);box-shadow:0 0 4px var(--ac1),0 0 14px var(--accent),0 0 34px var(--accent),0 0 70px var(--ac-glow),inset 0 0 14px var(--ac-glow)}}
+html[data-tema="oled"] #hoyEv{background:rgba(0,0,0,.82)}
+html[data-tema="claro"] #hoyEv .hc{box-shadow:0 0 4px var(--ac1),0 0 16px var(--accent),0 0 40px var(--ac-glow)}
+@media (prefers-reduced-motion:reduce){#hoyEv .hc{animation:none}}
 </style>
 </head>
 <body>
@@ -568,7 +609,7 @@ async function conectarNube() {
       toast(txt); avisoCel(txt, d.id);
     }, () => { });
     fs.onSnapshot(colAg, snap => {
-      S.nubeAg = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id }));
+      S.nubeAg = snap.docs.map(d => Object.assign({}, d.data(), { id: d.id })); S._agListo = true;
       store('ag_agenda_nube', S.nubeAg); render(); revisarAvisos();
     }, errorNube);
     // chat y presencia
@@ -953,15 +994,10 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '3.9';
+const VERSION = '4.0';
 const NOVEDADES = [
-  'Modo claro u oscuro y 6 colores: en Ajustes → Apariencia (cada quien el suyo)',
-  'Avisos al instante: llegan en segundos',
-  'Chat con palomitas como WhatsApp: ✓ enviado, ✓✓ le llegó, ✓✓ azules ya lo leyó',
-  'Aviso cuando alguien borra un registro',
-  'Botones nuevos en 3D: se hunden al tocarlos',
-  'Reloj nuevo para escoger la hora, con switch AM / PM',
-  'Avisos aunque la app esté cerrada'
+  'Al abrir la app, tarjeta con luz neón con los eventos de hoy (antes de la hora) y botón para abrir la ubicación',
+  'Modo negro súper oscuro (AMOLED)'
 ];
 function revisarVersion() {
   if ($('#login') || $('#nuevaVer')) return;
@@ -974,10 +1010,48 @@ function revisarVersion() {
     ${NOVEDADES.length ? `<ul>${NOVEDADES.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
     <button class="btn pri" id="verOk">Aceptar</button></div>`;
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
-  $('#verOk').onclick = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 200); };
+  $('#verOk').onclick = () => { el.classList.remove('on'); setTimeout(() => { el.remove(); revisarHoy(); }, 220); };
+}
+/* ================= tarjeta "Eventos de hoy" al abrir ================= */
+// Hora en que empieza a tocar (si es madrugada, ya es el día siguiente)
+function inicioAg(a) {
+  const t = a.hora || a.instala; if (!a.fecha || !t) return null;
+  const [y, m, d] = a.fecha.split('-').map(Number); const [h, mi] = t.split(':').map(Number);
+  return new Date(y, m - 1, d + (a.hora && madrugada(a) ? 1 : 0), h, mi);
+}
+function eventosDeHoy() {
+  const ahora = new Date(), hoyS = hoy();
+  const ayer = (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); })();
+  return agenda().filter(a => a.estado !== 'cancelado' && a.estado !== 'hecho' && !a._bit && (a.fecha === hoyS || (a.fecha === ayer && madrugada(a))))
+    .filter(a => { const i = inicioAg(a); return i ? i > ahora : a.fecha === hoyS; })   // solo antes de que empiece
+    .sort((x, y) => (inicioAg(x) || 0) - (inicioAg(y) || 0));
+}
+function faltaTxt(ms) { const m = Math.round(ms / 60000); if (m < 60) return `en ${m} min`; const h = Math.floor(m / 60), r = m % 60; return `en ${h} h${r ? ' ' + r + ' min' : ''}`; }
+function revisarHoy() {
+  if (S._hoyVisto || $('#login') || $('#nuevaVer') || $('#hoyEv') || S.vista) return;
+  if (S.cloud && !S._agListo) return;                 // espera a que cargue la agenda de la nube
+  S._hoyVisto = true;
+  const evs = eventosDeHoy(); if (!evs.length) return;
+  const el = document.createElement('div'); el.id = 'hoyEv';
+  el.innerHTML = `<div class="hc"><h3>🔊 ${evs.length > 1 ? 'Eventos de hoy' : 'Evento de hoy'}</h3><div class="fe">${esc(fechaLarga(hoy()))}</div>
+    ${evs.map(a => { const i = inicioAg(a); return `<div class="ev" style="border-left-color:${colorAg(a)}">
+      <b class="g">${esc(a.grupo || a.lugar || 'Evento')}</b>${a.grupo && a.lugar ? `<div class="l">${esc(a.lugar)}</div>` : '<div class="l"></div>'}
+      <div class="h">${a.instala ? `🔧 Instalación: <b>${esc(hora12(a.instala))}</b><br>` : ''}${a.hora ? `🎶 Toca: <b>${esc(tocaTxt(a))}</b>${madrugada(a) ? ' <span class="muted">(madrugada)</span>' : ''}<br>` : ''}${a.sonido ? `🔈 ${esc(a.sonido)}<br>` : ''}${a.quien ? `👤 Va: <b>${esc(nom(a.quien))}</b>` : '👤 Sin asignar'}</div>
+      ${i ? `<span class="falta">⏰ ${faltaTxt(i - Date.now())}</span>` : ''}
+      <div class="btns">${a.ubicacion || a.lugar ? `<a class="btn pri" style="text-align:center;text-decoration:none" href="${esc(mapsUrl(a.ubicacion || a.lugar))}" target="_blank">📍 Abrir ubicación</a>` : ''}
+        <button class="btn" data-hv="${a.id}">Ver detalle</button></div></div>`; }).join('')}
+    <button class="btn" data-hv="x">Cerrar</button></div>`;
+  const cerrarH = () => { el.classList.remove('on'); setTimeout(() => el.remove(), 200); };
+  el.addEventListener('click', e => {
+    if (e.target === el) return cerrarH();
+    const b = e.target.closest('[data-hv]'); if (!b) return;
+    cerrarH(); if (b.dataset.hv !== 'x') { S.tab = 'agenda'; render(); setTimeout(() => detalleAg(b.dataset.hv), 220); }
+  });
+  document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
 }
 function render() {
   setTimeout(revisarVersion, 600);
+  setTimeout(revisarHoy, 1200);
   let vb = document.getElementById('vistaBar');
   if (S.vista && !vb) { vb = document.createElement('button'); vb.id = 'vistaBar'; vb.onclick = () => verComo(false); document.body.appendChild(vb); }
   if (vb) { if (S.vista) { vb.innerHTML = `👁️ Viendo como <b>${esc(nom('b'))}</b> · toca para salir`; const hd = document.querySelector('header'); vb.style.top = ((hd ? hd.getBoundingClientRect().bottom : 60) + 8) + 'px'; } else vb.remove(); }
@@ -1135,7 +1209,7 @@ service cloud.firestore {
     ${S.cloud && S.user ? `<div class="resumen" style="margin-bottom:10px"><span>🔒 Sesión</span><b>${S._amarrado ? esc(nom(S.me)) : '…'} · ${esc(S.user.email)}</b></div>` : `<label class="f"><span>¿De quién es este cel?</span>${seg('me', S.me)}</label>`}
     <label class="f"><span>WhatsApp de tu socio (con 52, opcional)</span><input id="tel" inputmode="tel" placeholder="52 33 1234 5678" value="${esc(S.tel)}"></label>
     <div class="muted">Si lo dejas vacío, WhatsApp te deja escoger el chat o grupo al mandar.</div>
-    <label class="f" style="margin-top:12px"><span>🎨 Apariencia (solo en este cel)</span><div class="seg">${[['oscuro', '🌙 Oscuro'], ['claro', '☀️ Claro'], ['auto', '📱 Como el cel']].map(([k, t]) => `<label><input type="radio" name="tema" value="${k}" ${(localStorage.getItem('ag_tema') || 'oscuro') === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></label>
+    <label class="f" style="margin-top:12px"><span>🎨 Apariencia (solo en este cel)</span><div class="seg s4">${[['oscuro', '🌙 Oscuro'], ['oled', '⚫ Negro'], ['claro', '☀️ Claro'], ['auto', '📱 Auto']].map(([k, t]) => `<label><input type="radio" name="tema" value="${k}" ${(localStorage.getItem('ag_tema') || 'oscuro') === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></label>
     <div style="margin-bottom:12px"><span style="display:block;font-size:12px;color:var(--text-secondary);margin:0 0 6px 2px">🌈 Color de la app (solo en este cel)</span><div class="colores tema-col">${[['naranja', '#f2a600', 'Naranja AG'], ['azul', '#2b7fe0', 'Azul'], ['verde', '#14b85a', 'Verde'], ['rojo', '#d9161c', 'Rojo'], ['morado', '#8b6cf0', 'Morado'], ['rosa', '#e24d8b', 'Rosa']].map(([k, c, t]) => `<label title="${t}"><input type="radio" name="acento" value="${k}" ${(localStorage.getItem('ag_color') || 'naranja') === k ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
     <label class="tg"><span><b>🕐 Formato 24 horas</b><small>Ver 13:00 en lugar de 1 pm (solo en este cel)</small></span><input type="checkbox" id="h24" ${localStorage.getItem('ag_24h') === '1' ? 'checked' : ''}><i></i></label>
     ${'Notification' in window ? `<div class="btns"><div class="row"><button class="btn" onclick="probarAqui()">🔔 Probar en este cel</button>${S.cloud ? `<button class="btn" onclick="probarSocio()">📲 Probar con ${esc(nom(otro(S.me || 'a')))}</button>` : ''}</div></div>` : ''}
@@ -1221,7 +1295,7 @@ service cloud.firestore {
 document.addEventListener('change', e => {
   if (e.target.name === 'me' && S.tab === 'ajustes') { S.me = e.target.value; localStorage.setItem('ag_me', S.me); render(); toast('Listo, este cel es de ' + nom(S.me)); }
   if (e.target.name === 'acento') { localStorage.setItem('ag_color', e.target.value); aplicarTema(); toast('🎨 Color: ' + e.target.value); }
-  if (e.target.name === 'tema') { localStorage.setItem('ag_tema', e.target.value); aplicarTema(); toast({ oscuro: '🌙 Modo oscuro', claro: '☀️ Modo claro', auto: '📱 Igual que el cel' }[e.target.value]); }
+  if (e.target.name === 'tema') { localStorage.setItem('ag_tema', e.target.value); aplicarTema(); toast({ oscuro: '🌙 Modo oscuro', oled: '⚫ Modo negro (ahorra pila en pantallas AMOLED)', claro: '☀️ Modo claro', auto: '📱 Igual que el cel' }[e.target.value]); }
   if (e.target.id === 'h24') { localStorage.setItem('ag_24h', e.target.checked ? '1' : '0'); render(); toast(e.target.checked ? 'Formato 24 horas' : 'Formato am/pm'); }
   if (e.target.id === 'candadoSel' && esAdmin()) { S.aj = Object.assign({}, S.aj, { candado: +e.target.value }); guardarAjustes(); render(); toast('Tiempo para editar: ' + txtCandado()); }
   if (e.target.id === 'tel') { S.tel = e.target.value.trim(); localStorage.setItem('ag_tel', S.tel); toast('Número guardado'); }
