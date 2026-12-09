@@ -998,10 +998,11 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '4.1';
+const VERSION = '4.2';
 const NOVEDADES = [
   'Al registrar un evento, la fecha de la agenda se actualiza con las horas, el precio y el sonido reales (también en Google Calendar)',
-  'Samsung Internet ya no oscurece los colores de la app'
+  'Samsung Internet ya no oscurece los colores de la app',
+  'En la agenda, los eventos ya registrados muestran la ganancia (ya sin staff, gasolina ni gastos)'
 ];
 function revisarVersion() {
   if ($('#login') || $('#nuevaVer')) return;
@@ -1475,7 +1476,8 @@ function itemAg(a) {
   return `<button class="item ${a.estado === 'cancelado' ? 'cancel' : ''}" onclick="detalleAg('${a.id}')" style="box-shadow:inset 4px 0 0 ${colorAg(a)}">
     <div class="fb"><small>${DIAS[dt.getDay()]}</small><b>${d}</b><small>${MESES[m - 1]}</small></div>
     <div style="min-width:0"><div class="t">${esc((a.grupo || a.lugar || 'Evento') + est)}</div><div class="s">${esc(horarioAg(a))}</div><div class="s">${esc([a.sonido, a.quien ? 'va ' + nom(a.quien) : 'sin asignar', a.lugar && a.grupo ? a.lugar : ''].filter(Boolean).join(' · '))}</div>${(q => q.reg ? `<div class="s" style="font-size:11px">${esc(q.act || q.reg)}</div>` : '')(quienCuando(a, true))}</div>
-    <div class="m">${totalAg(a) ? money(totalAg(a)) : ''}${num(a.anticipo) ? `<small>anticipo ${money(num(a.anticipo))}</small>` : ''}</div></button>`;
+    <div class="m">${(() => { const mv = a.eventoId && movs().find(x => x.id === a.eventoId);
+      return mv ? `${money(montoMov(mv))}<small>ganancia</small>` : `${totalAg(a) ? money(totalAg(a)) : ''}${num(a.anticipo) ? `<small>anticipo ${money(num(a.anticipo))}</small>` : ''}`; })()}</div></button>`;
 }
 function proximosCard() {
   const h = hoy(); const l = agenda().filter(a => a.fecha >= h && a.estado !== 'cancelado' && a.estado !== 'hecho').sort((a, b) => (a.fecha + (a.hora || '')).localeCompare(b.fecha + (b.hora || ''))).slice(0, 3);
@@ -1492,7 +1494,7 @@ function itemBit(e) {
   return `<button class="item" onclick="detalle('${e.id}')" style="box-shadow:inset 4px 0 0 ${VERDE}">
     <div class="fb"><small>${DIAS[dt.getDay()]}</small><b>${d}</b><small>${MESES[m - 1]}</small></div>
     <div style="min-width:0"><div class="t">${esc((e.grupo || e.lugar || 'Evento') + ' ✅')}</div><div class="s">Registrado en bitácora${e.sonido ? ' · ' + esc(e.sonido) : ''}</div><div class="s">${esc('fue ' + nom(e.quien))}</div></div>
-    <div class="m">${money(num(e.total))}</div></button>`;
+    <div class="m">${(() => { const mv = movs().find(x => x.id === e.id); return mv ? `${money(montoMov(mv))}<small>ganancia</small>` : money(num(e.total)); })()}</div></button>`;
 }
 const itemCal = x => x._bit ? itemBit(x) : itemAg(x);
 function autoLigar() {
