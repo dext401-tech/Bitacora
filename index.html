@@ -998,11 +998,12 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '4.2';
+const VERSION = '4.3';
 const NOVEDADES = [
   'Al registrar un evento, la fecha de la agenda se actualiza con las horas, el precio y el sonido reales (también en Google Calendar)',
   'Samsung Internet ya no oscurece los colores de la app',
-  'En la agenda, los eventos ya registrados muestran la ganancia (ya sin staff, gasolina ni gastos)'
+  'En la agenda, los eventos ya registrados muestran la ganancia (ya sin staff, gasolina ni gastos)',
+  'Al tocar un evento ya registrado en la agenda, se abre su registro de Dinero'
 ];
 function revisarVersion() {
   if ($('#login') || $('#nuevaVer')) return;
@@ -1473,7 +1474,7 @@ async function compartirIcs(id) {
 function itemAg(a) {
   const [y, m, d] = a.fecha.split('-').map(Number); const dt = new Date(y, m - 1, d);
   const est = a.estado === 'hecho' ? ' ✅' : a.estado === 'cancelado' ? ' ❌' : '';
-  return `<button class="item ${a.estado === 'cancelado' ? 'cancel' : ''}" onclick="detalleAg('${a.id}')" style="box-shadow:inset 4px 0 0 ${colorAg(a)}">
+  return `<button class="item ${a.estado === 'cancelado' ? 'cancel' : ''}" onclick="${a.eventoId && movs().some(x => x.id === a.eventoId) ? `detalle('${a.eventoId}')` : `detalleAg('${a.id}')`}" style="box-shadow:inset 4px 0 0 ${colorAg(a)}">
     <div class="fb"><small>${DIAS[dt.getDay()]}</small><b>${d}</b><small>${MESES[m - 1]}</small></div>
     <div style="min-width:0"><div class="t">${esc((a.grupo || a.lugar || 'Evento') + est)}</div><div class="s">${esc(horarioAg(a))}</div><div class="s">${esc([a.sonido, a.quien ? 'va ' + nom(a.quien) : 'sin asignar', a.lugar && a.grupo ? a.lugar : ''].filter(Boolean).join(' · '))}</div>${(q => q.reg ? `<div class="s" style="font-size:11px">${esc(q.act || q.reg)}</div>` : '')(quienCuando(a, true))}</div>
     <div class="m">${(() => { const mv = a.eventoId && movs().find(x => x.id === a.eventoId);
@@ -1952,7 +1953,8 @@ function detalle(id) {
   <div class="btns">${S.cloud ? `<button class="btn" onclick="mandarAlChat('mov','${id}')">💬 Mandar al chat</button>` : ''}<a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoMov(m))}" target="_blank">Mandar por WhatsApp</a>
   ${lock || fijo ? '' : `<button class="btn" onclick="${ed}">✏️ Editar</button>
   <button class="btn del" onclick="if(confirmar('del','Toca otra vez para borrar')&&borrar('${id}')){cerrar();toast('Borrado')}">🗑️ Borrar</button>`}
-  ${fijo ? '' : `<button class="btn" onclick="formCorreccion('${id}')">➕ Agregar corrección</button>`}</div>`);
+  ${fijo ? '' : `<button class="btn" onclick="formCorreccion('${id}')">➕ Agregar corrección</button>`}
+  ${(() => { const ag = m.tipo === 'evento' && agenda().find(a => a.id === m.agendaId || a.eventoId === m.id); return ag ? `${ag.ubicacion ? `<a class="btn" style="text-align:center;text-decoration:none" href="${esc(mapsUrl(ag.ubicacion))}" target="_blank">📍 Cómo llegar</a>` : ''}<button class="btn" onclick="detalleAg('${ag.id}')">📅 Ver cómo se agendó</button>` : ''; })()}</div>`);
   clearInterval(window._cdT); if (fijo) return;
   if (!lock && !libre()) window._cdT = setInterval(() => {
     const el = document.getElementById('cd');
