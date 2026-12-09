@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
+<meta name="color-scheme" content="dark light">
+<meta name="darkreader-lock">
 <script>
 // Tema claro/oscuro (por cel). Se aplica antes de pintar para que no parpadee.
 function aplicarTema() {
@@ -299,6 +301,8 @@ html[data-tema="oled"] #hoyEv .hc{background:#000}
 html[data-tema="oled"] #hoyEv{background:rgba(0,0,0,.82)}
 html[data-tema="claro"] #hoyEv .hc{box-shadow:0 0 4px var(--ac1),0 0 16px var(--accent),0 0 40px var(--ac-glow)}
 @media (prefers-reduced-motion:reduce){#hoyEv .hc{animation:none}}
+
+html{color-scheme:dark} html[data-tema="claro"]{color-scheme:light}
 </style>
 </head>
 <body>
@@ -994,10 +998,10 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '4.0';
+const VERSION = '4.1';
 const NOVEDADES = [
-  'Al abrir la app, tarjeta con luz neón con los eventos de hoy (antes de la hora) y botón para abrir la ubicación',
-  'Modo negro súper oscuro (AMOLED)'
+  'Al registrar un evento, la fecha de la agenda se actualiza con las horas, el precio y el sonido reales (también en Google Calendar)',
+  'Samsung Internet ya no oscurece los colores de la app'
 ];
 function revisarVersion() {
   if ($('#login') || $('#nuevaVer')) return;
@@ -1051,6 +1055,7 @@ function revisarHoy() {
 }
 function render() {
   setTimeout(revisarVersion, 600);
+  setTimeout(sincronizarAgenda, 1500);
   setTimeout(revisarHoy, 1200);
   let vb = document.getElementById('vistaBar');
   if (S.vista && !vb) { vb = document.createElement('button'); vb.id = 'vistaBar'; vb.onclick = () => verComo(false); document.body.appendChild(vb); }
@@ -1365,11 +1370,21 @@ function importarJSON(file) {
 }
 
 /* ================= agenda ================= */
-function guardarAg(a) {
+// Lo que se registró en Dinero manda sobre lo que se había agendado (horas, precio, sonido, quién fue)
+function datosDeEvento(m) { return { horas: num(m.horas), precioHora: num(m.precioHora), total: num(m.cobrado) + num(m.extra), sonido: m.sonido || '', quien: m.fue || '' }; }
+function difiereDeEvento(a, m) { const d = datosDeEvento(m); return Object.keys(d).some(k => String(d[k] || '') !== String(a[k] || '')); }
+// Arregla las fechas ya registradas cuyo evento en Dinero quedó distinto (lo hace el cel del administrador, sin mandar avisos)
+function sincronizarAgenda() {
+  if (S._agSync || !esAdmin() || S.vista || (S.cloud && !(S._agListo && S._movsListos))) return;
+  S._agSync = true;
+  const ms = movs();
+  agenda().forEach(a => { if (!a.eventoId) return; const m = ms.find(x => x.id === a.eventoId); if (m && difiereDeEvento(a, m)) guardarAg(Object.assign({}, a, datosDeEvento(m)), true); });
+}
+function guardarAg(a, sinAviso) {
   if (enVista()) return null;
   a = limpiar(a); a.actualizado = Date.now(); if (!a.por) a.por = S.me || 'a'; a.editPor = S.me || 'a';
   const l = agendaRaw(); const i = l.findIndex(x => x.id === a.id); if (i < 0 && !a.agCreado) a.agCreado = a.actualizado; if (i >= 0) l[i] = a; else l.push(a);
-  if (S.cloud) { store('ag_agenda_nube', S.nubeAg); if (FB && FB.saveAg) { FB.saveAg(a).catch(errorNube); if (FB.aviso) FB.aviso(a.id + '_' + a.actualizado, descNov(a, true).txt); } }
+  if (S.cloud) { store('ag_agenda_nube', S.nubeAg); if (FB && FB.saveAg) { FB.saveAg(a).catch(errorNube); if (FB.aviso && !sinAviso) FB.aviso(a.id + '_' + a.actualizado, descNov(a, true).txt); } }
   else store('ag_agenda', S.localAg);
   render(); return a;
 }
@@ -1808,7 +1823,7 @@ function formEvento(id, pre) {
     if (num(mov.anticipo) > num(mov.cobrado)) { toast('El anticipo no puede ser mayor a lo cobrado'); return; }
     if (m) mov.por = m.por;
     const ok = guardar(mov);
-    if (ok && mov.agendaId) { const a = agenda().find(x => x.id === mov.agendaId); if (a) guardarAg(Object.assign({}, a, { estado: 'hecho', eventoId: mov.id })); }
+    if (ok && mov.agendaId) { const a = agenda().find(x => x.id === mov.agendaId); if (a) guardarAg(Object.assign({}, a, datosDeEvento(mov), { estado: 'hecho', eventoId: mov.id }), a.estado === 'hecho'); }
     guardado(ok);
   });
 }
