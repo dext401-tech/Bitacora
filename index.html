@@ -4,6 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#121212">
+<script>
+// Tema claro/oscuro (por cel). Se aplica antes de pintar para que no parpadee.
+function aplicarTema() {
+  var t = localStorage.getItem('ag_tema') || 'oscuro';
+  var claro = t === 'claro' || (t === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: light)').matches);
+  document.documentElement.setAttribute('data-tema', claro ? 'claro' : 'oscuro');
+  document.documentElement.setAttribute('data-color', localStorage.getItem('ag_color') || 'naranja');
+  var m = document.querySelector('meta[name=theme-color]'); if (m) m.setAttribute('content', claro ? '#ffffff' : '#121212');
+}
+aplicarTema();
+if (window.matchMedia) try { matchMedia('(prefers-color-scheme: light)').addEventListener('change', aplicarTema); } catch (e) { }
+</script>
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Bitácora Audio Gallardo</title>
@@ -16,7 +28,8 @@
   --bg:#121212; --surface-1:#1c1c1c; --surface-2:#262626; --line:#333;
   --text-primary:#efefef; --text-secondary:#9c9c9c;
   --series-1:#338ced; --series-2:#e76624;
-  --accent:#f2a600; --good:#0aac23; --bad:#eb6263;
+  --accent:#f2a600; --ac1:#ffc233; --ac3:#a86f00; --ac-ink:#1a1200; --ac-glow:rgba(242,166,0,.28); --ac-text:#b07400;
+  --bub:#3a2c08; --bub-b:#6b4f0c; --bub-l:#ffe7ad; --bub-lb:#efc35a; --good:#0aac23; --bad:#eb6263;
   --r:14px;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -44,7 +57,7 @@ main{padding:14px;max-width:640px;margin:0 auto}
 .who{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
 .sw{width:10px;height:10px;border-radius:3px;display:inline-block}
 .btn{appearance:none;border:0;border-radius:12px;padding:12px 14px;font:600 15px inherit;font-family:inherit;background:var(--surface-2);color:var(--text-primary);width:100%;cursor:pointer}
-.btn.pri{background:var(--accent);color:#1a1200}
+.btn.pri{background:var(--accent);color:var(--ac-ink)}
 .btn.wa{background:#1f8f4e;color:#fff}
 .btn.del{background:#4a1f1f;color:#ffb3b3}
 .btn.sm{padding:8px 12px;font-size:13px;width:auto}
@@ -56,7 +69,7 @@ nav{position:fixed;bottom:0;left:0;right:0;z-index:6;background:#181818;border-t
 nav button{background:none;border:0;color:var(--text-secondary);font:600 11px inherit;font-family:inherit;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;min-width:58px}
 nav button .i{font-size:20px;line-height:1}
 nav button.on{color:var(--text-primary)}
-nav .add{background:var(--accent);color:#1a1200;width:54px;height:54px;border-radius:50%;font-size:30px;font-weight:400;margin-top:-26px;box-shadow:0 4px 14px rgba(0,0,0,.5);min-width:0;justify-content:center;padding:0}
+nav .add{background:var(--accent);color:var(--ac-ink);width:54px;height:54px;border-radius:50%;font-size:30px;font-weight:400;margin-top:-26px;box-shadow:0 4px 14px rgba(0,0,0,.5);min-width:0;justify-content:center;padding:0}
 /* lista */
 .mes{display:flex;justify-content:space-between;font-size:12px;color:var(--text-secondary);margin:16px 4px 6px;text-transform:capitalize}
 .item{display:flex;gap:12px;align-items:center;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;padding:11px 12px;margin-bottom:6px;width:100%;text-align:left;color:inherit;font-family:inherit}
@@ -103,16 +116,16 @@ label.f>span{display:block;font-size:12px;color:var(--text-secondary);margin:0 0
 .ampm i{position:absolute;top:3px;bottom:3px;left:3px;width:calc(50% - 3px);border-radius:99px;background:var(--accent);transition:transform .22s cubic-bezier(.3,1.4,.6,1)}
 .ampm.pm i{transform:translateX(100%)}
 .ampm button{position:relative;flex:1;border:0;background:none;font:700 14px inherit;font-family:inherit;padding:9px 0;color:var(--text-secondary);transition:color .2s;cursor:pointer}
-.ampm:not(.pm) button.a,.ampm.pm button.p{color:#1a1200}
+.ampm:not(.pm) button.a,.ampm.pm button.p{color:var(--ac-ink)}
 #reloj .sub{font-size:12px;color:var(--text-secondary);margin:8px 2px 6px;font-weight:600;letter-spacing:.3px}
 #reloj .g{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
 #reloj .g button{border:0;background:var(--surface-2);color:var(--text-primary);border-radius:12px;padding:11px 0;font:600 16px inherit;font-family:inherit;cursor:pointer;transition:transform .08s,background .15s}
 #reloj .g button:active{transform:scale(.92)}
-#reloj .g button.on{background:var(--accent);color:#1a1200}
+#reloj .g button.on{background:var(--accent);color:var(--ac-ink)}
 #reloj .g button small{display:block;font-size:9px;font-weight:600;opacity:.7;margin-top:1px}
 #reloj .rb{display:flex;gap:8px;margin-top:14px}
 
-#vistaBar{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:#f5a300;color:#111;border:0;border-radius:99px;padding:9px 16px;font:600 14px/1.2 inherit;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,.45);white-space:nowrap}
+#vistaBar{position:fixed;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);z-index:40;background:var(--accent);color:#111;border:0;border-radius:99px;padding:9px 16px;font:600 14px/1.2 inherit;font-family:inherit;box-shadow:0 4px 14px rgba(0,0,0,.45);white-space:nowrap}
 /* charts */
 .hbar{display:grid;grid-template-columns:minmax(70px,34%) 1fr auto;gap:8px;align-items:center;margin:7px 0;font-size:13px}
 .hbar .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary)}
@@ -159,7 +172,7 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
 .chathead small{display:block;font-size:12px;color:var(--text-secondary)}
 .msgs{flex:1;overflow-y:auto;padding:10px 2px;display:flex;flex-direction:column;gap:6px}
 .bub{max-width:82%;padding:8px 11px 6px;border-radius:14px;font-size:15px;line-height:1.35;white-space:pre-wrap;word-wrap:break-word}
-.bub.yo{align-self:flex-end;background:#3a2c08;border:1px solid #6b4f0c;border-bottom-right-radius:4px}
+.bub.yo{align-self:flex-end;background:var(--bub);border:1px solid var(--bub-b);border-bottom-right-radius:4px}
 .bub.el{align-self:flex-start;background:var(--surface-2);border-bottom-left-radius:4px}
 .bub .hr{display:block;text-align:right;font-size:11px;color:var(--text-secondary);margin-top:2px}
 .bub .hr .ok{color:#53bdeb}
@@ -167,7 +180,7 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
 .fechachat{align-self:center;font-size:11px;color:var(--text-secondary);background:var(--surface-1);padding:3px 10px;border-radius:99px;margin:6px 0;text-transform:capitalize}
 .chatin{display:flex;gap:8px;align-items:flex-end;padding-top:8px;border-top:1px solid var(--line)}
 .chatin textarea{flex:1;resize:none;max-height:120px;min-height:44px;border-radius:22px;padding:11px 14px}
-.chatin button{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:#1a1200;font-size:20px}
+.chatin button{flex:none;width:46px;height:46px;border-radius:50%;border:0;background:var(--accent);color:var(--ac-ink);font-size:20px}
 .segtop{display:flex;background:var(--surface-2);border-radius:12px;padding:3px;gap:3px;margin-bottom:12px}
 .segtop button{flex:1;border:0;background:none;color:var(--text-secondary);font:600 14px inherit;font-family:inherit;padding:9px;border-radius:9px}
 .segtop button.on{background:var(--text-primary);color:#111}
@@ -188,11 +201,11 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
 /* ===== botones 3D (estilo A: tecla que se hunde) ===== */
 .btn,.x,.chip,.hbtn,#reloj .g button{background:linear-gradient(#303030,#252525);border:0;box-shadow:0 4px 0 #0b0b0b,0 6px 10px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.09);transition:transform .08s,box-shadow .08s,filter .15s;-webkit-tap-highlight-color:transparent}
 .btn{margin-bottom:4px}
-.btn.pri,#reloj .g button.on,.chip.on{background:linear-gradient(#ffc233,#f2a600);color:#1a1200;box-shadow:0 4px 0 #a86f00,0 6px 12px rgba(242,166,0,.28),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.pri,#reloj .g button.on,.chip.on{background:linear-gradient(var(--ac1),var(--accent));color:var(--ac-ink);box-shadow:0 4px 0 var(--ac3),0 6px 12px var(--ac-glow),inset 0 1px 0 rgba(255,255,255,.5)}
 .btn.wa{background:linear-gradient(#2fd35a,#1fa847);color:#fff;box-shadow:0 4px 0 #11702c,0 6px 12px rgba(31,168,71,.28),inset 0 1px 0 rgba(255,255,255,.35)}
 .btn.del{background:linear-gradient(#4a2222,#3a1a1a);color:#ff9b9b;box-shadow:0 4px 0 #1d0909,0 6px 10px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.07)}
 .btn:active,.x:active,.chip:active,.hbtn:active,#reloj .g button:active{transform:translateY(3px);box-shadow:0 1px 0 #0b0b0b,0 2px 4px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.09)}
-.btn.pri:active,#reloj .g button.on:active,.chip.on:active{box-shadow:0 1px 0 #a86f00,0 2px 4px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.5)}
+.btn.pri:active,#reloj .g button.on:active,.chip.on:active{box-shadow:0 1px 0 var(--ac3),0 2px 4px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.5)}
 .btn.wa:active{box-shadow:0 1px 0 #11702c,0 2px 4px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.35)}
 .btn.del:active{box-shadow:0 1px 0 #1d0909,0 2px 4px rgba(0,0,0,.4)}
 .btn.sm{box-shadow:0 3px 0 #0b0b0b,0 4px 8px rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.09)}
@@ -200,9 +213,9 @@ nav button{position:relative} .badge{position:absolute;top:0;right:8px;min-width
 .seg input:checked+span,.segtop button.on{background:linear-gradient(#ffffff,#dcdcdc);color:#111;box-shadow:0 3px 0 #8a8a8a,0 4px 8px rgba(0,0,0,.4),inset 0 1px 0 #fff}
 .seg span,.segtop button{transition:transform .08s}
 .seg label:active span,.segtop button:active{transform:translateY(2px)}
-nav .add{background:linear-gradient(#ffc233,#f2a600);box-shadow:0 5px 0 #a86f00,0 8px 16px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.5);transition:transform .08s,box-shadow .08s}
-nav .add:active{transform:translateY(4px);box-shadow:0 1px 0 #a86f00,0 3px 6px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.5)}
-.ampm i{background:linear-gradient(#ffc233,#f2a600);box-shadow:0 2px 0 #a86f00,inset 0 1px 0 rgba(255,255,255,.5)}
+nav .add{background:linear-gradient(var(--ac1),var(--accent));box-shadow:0 5px 0 var(--ac3),0 8px 16px rgba(0,0,0,.55),inset 0 2px 0 rgba(255,255,255,.5);transition:transform .08s,box-shadow .08s}
+nav .add:active{transform:translateY(4px);box-shadow:0 1px 0 var(--ac3),0 3px 6px rgba(0,0,0,.5),inset 0 2px 0 rgba(255,255,255,.5)}
+.ampm i{background:linear-gradient(var(--ac1),var(--accent));box-shadow:0 2px 0 var(--ac3),inset 0 1px 0 rgba(255,255,255,.5)}
 
 #nuevaVer{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:24px;opacity:0;transition:opacity .2s}
 #nuevaVer.on{opacity:1}
@@ -212,6 +225,39 @@ nav .add:active{transform:translateY(4px);box-shadow:0 1px 0 #a86f00,0 3px 6px r
 #nuevaVer h3{margin:10px 0 4px;font-size:19px}
 #nuevaVer .vv{color:var(--accent);font-weight:700;font-size:13px;margin-bottom:10px}
 #nuevaVer ul{text-align:left;margin:0 0 16px;padding-left:20px;color:var(--text-secondary);font-size:14px;line-height:1.5}
+
+/* ===== tema claro ===== */
+html[data-tema="claro"]{--bg:#f1f1f4;--surface-1:#ffffff;--surface-2:#ebebef;--line:#dcdce2;--text-primary:#17171a;--text-secondary:#66666e;color-scheme:light}
+html[data-tema="claro"] header{background:rgba(255,255,255,.93)}
+html[data-tema="claro"] nav,html[data-tema="claro"] #sheet .in{background:#fff}
+html[data-tema="claro"] #sheet,html[data-tema="claro"] #reloj{background:rgba(20,20,30,.35)}
+html[data-tema="claro"] #toast,html[data-tema="claro"] #tip{background:#222;color:#fff}
+html[data-tema="claro"] .sec,html[data-tema="claro"] #reloj .big span{color:var(--ac-text)}
+html[data-tema="claro"] details ol{color:#333}
+html[data-tema="claro"] pre{background:#f4f4f6;color:#234}
+html[data-tema="claro"] .colores span{box-shadow:0 0 0 1px #ccc} html[data-tema="claro"] .colores input:checked+span{border-color:#17171a}
+html[data-tema="claro"] .tg i{background:#cfcfd6} html[data-tema="claro"] .tg i:after{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25)}
+html[data-tema="claro"] .aviso{background:#fff3d4}
+html[data-tema="claro"] .bub.yo{background:var(--bub-l);border-color:var(--bub-lb)}
+html[data-tema="claro"] .bub .refc{background:rgba(0,0,0,.06);color:#333}
+html[data-tema="claro"] .bub .hr .ok{color:#1a8fd0}
+html[data-tema="claro"] .btn,html[data-tema="claro"] .x,html[data-tema="claro"] .chip,html[data-tema="claro"] .hbtn,html[data-tema="claro"] #reloj .g button{background:linear-gradient(#ffffff,#ededf1);color:var(--text-primary);box-shadow:0 4px 0 #c5c5cd,0 6px 10px rgba(0,0,0,.1),inset 0 1px 0 #fff}
+html[data-tema="claro"] .btn:active,html[data-tema="claro"] .x:active,html[data-tema="claro"] .chip:active,html[data-tema="claro"] .hbtn:active,html[data-tema="claro"] #reloj .g button:active{box-shadow:0 1px 0 #c5c5cd,0 2px 4px rgba(0,0,0,.1),inset 0 1px 0 #fff}
+html[data-tema="claro"] .btn.pri,html[data-tema="claro"] #reloj .g button.on,html[data-tema="claro"] .chip.on{background:linear-gradient(var(--ac1),var(--accent));color:var(--ac-ink);box-shadow:0 4px 0 var(--ac3),0 6px 12px var(--ac-glow),inset 0 1px 0 rgba(255,255,255,.6)}
+html[data-tema="claro"] .btn.wa{background:linear-gradient(#2fd35a,#1fa847);color:#fff;box-shadow:0 4px 0 #168a3a,0 6px 12px rgba(31,168,71,.22),inset 0 1px 0 rgba(255,255,255,.35)}
+html[data-tema="claro"] .btn.del{background:linear-gradient(#fff0f0,#fbdada);color:#b42318;box-shadow:0 4px 0 #e3a8a8,0 6px 10px rgba(0,0,0,.08),inset 0 1px 0 #fff}
+html[data-tema="claro"] .btn.sm{box-shadow:0 3px 0 #c5c5cd,0 4px 8px rgba(0,0,0,.08),inset 0 1px 0 #fff}
+html[data-tema="claro"] .seg input:checked+span,html[data-tema="claro"] .segtop button.on{background:linear-gradient(#ffffff,#f3f3f6);color:#111;box-shadow:0 3px 0 #c5c5cd,0 4px 8px rgba(0,0,0,.1),inset 0 1px 0 #fff}
+html[data-tema="claro"] nav .add{box-shadow:0 5px 0 var(--ac3),0 8px 16px rgba(0,0,0,.18),inset 0 2px 0 rgba(255,255,255,.6)}
+html[data-tema="claro"] .ampm i{box-shadow:0 2px 0 var(--ac3),inset 0 1px 0 rgba(255,255,255,.6)}
+html[data-tema="claro"] #nuevaVer{background:rgba(20,20,30,.4)}
+
+/* ===== colores de la app ===== */
+html[data-color="azul"]{--accent:#2b7fe0;--ac1:#5aa9ff;--ac3:#17509a;--ac-ink:#fff;--ac-glow:rgba(43,127,224,.3);--ac-text:#1d63b8;--bub:#10294a;--bub-b:#1f4f86;--bub-l:#d8e9ff;--bub-lb:#8fbdf2}
+html[data-color="verde"]{--accent:#14b85a;--ac1:#3fdc7c;--ac3:#0b7a3a;--ac-ink:#fff;--ac-glow:rgba(20,184,90,.3);--ac-text:#0d8a43;--bub:#0e3320;--bub-b:#1c6b3e;--bub-l:#d4f5e1;--bub-lb:#86d9a8}
+html[data-color="rojo"]{--accent:#d9161c;--ac1:#ff3b30;--ac3:#860a0e;--ac-ink:#fff;--ac-glow:rgba(217,22,28,.32);--ac-text:#c0141a;--bub:#3f0b0c;--bub-b:#7d1416;--bub-l:#ffd6d6;--bub-lb:#ec8a8a}
+html[data-color="morado"]{--accent:#8b6cf0;--ac1:#ab8dff;--ac3:#5a3fb3;--ac-ink:#fff;--ac-glow:rgba(139,108,240,.3);--ac-text:#6a4bd6;--bub:#2a1f4a;--bub-b:#4f3d8a;--bub-l:#e6ddff;--bub-lb:#bba8f5}
+html[data-color="rosa"]{--accent:#e24d8b;--ac1:#ff80b8;--ac3:#9c2a5c;--ac-ink:#fff;--ac-glow:rgba(226,77,139,.3);--ac-text:#c2306f;--bub:#3d1428;--bub-b:#7a2a52;--bub-l:#ffdcec;--bub-lb:#f0a0c4}
 </style>
 </head>
 <body>
@@ -907,8 +953,9 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '3.8';
+const VERSION = '3.9';
 const NOVEDADES = [
+  'Modo claro u oscuro y 6 colores: en Ajustes → Apariencia (cada quien el suyo)',
   'Avisos al instante: llegan en segundos',
   'Chat con palomitas como WhatsApp: ✓ enviado, ✓✓ le llegó, ✓✓ azules ya lo leyó',
   'Aviso cuando alguien borra un registro',
@@ -1088,6 +1135,8 @@ service cloud.firestore {
     ${S.cloud && S.user ? `<div class="resumen" style="margin-bottom:10px"><span>🔒 Sesión</span><b>${S._amarrado ? esc(nom(S.me)) : '…'} · ${esc(S.user.email)}</b></div>` : `<label class="f"><span>¿De quién es este cel?</span>${seg('me', S.me)}</label>`}
     <label class="f"><span>WhatsApp de tu socio (con 52, opcional)</span><input id="tel" inputmode="tel" placeholder="52 33 1234 5678" value="${esc(S.tel)}"></label>
     <div class="muted">Si lo dejas vacío, WhatsApp te deja escoger el chat o grupo al mandar.</div>
+    <label class="f" style="margin-top:12px"><span>🎨 Apariencia (solo en este cel)</span><div class="seg">${[['oscuro', '🌙 Oscuro'], ['claro', '☀️ Claro'], ['auto', '📱 Como el cel']].map(([k, t]) => `<label><input type="radio" name="tema" value="${k}" ${(localStorage.getItem('ag_tema') || 'oscuro') === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></label>
+    <div style="margin-bottom:12px"><span style="display:block;font-size:12px;color:var(--text-secondary);margin:0 0 6px 2px">🌈 Color de la app (solo en este cel)</span><div class="colores tema-col">${[['naranja', '#f2a600', 'Naranja AG'], ['azul', '#2b7fe0', 'Azul'], ['verde', '#14b85a', 'Verde'], ['rojo', '#d9161c', 'Rojo'], ['morado', '#8b6cf0', 'Morado'], ['rosa', '#e24d8b', 'Rosa']].map(([k, c, t]) => `<label title="${t}"><input type="radio" name="acento" value="${k}" ${(localStorage.getItem('ag_color') || 'naranja') === k ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
     <label class="tg"><span><b>🕐 Formato 24 horas</b><small>Ver 13:00 en lugar de 1 pm (solo en este cel)</small></span><input type="checkbox" id="h24" ${localStorage.getItem('ag_24h') === '1' ? 'checked' : ''}><i></i></label>
     ${'Notification' in window ? `<div class="btns"><div class="row"><button class="btn" onclick="probarAqui()">🔔 Probar en este cel</button>${S.cloud ? `<button class="btn" onclick="probarSocio()">📲 Probar con ${esc(nom(otro(S.me || 'a')))}</button>` : ''}</div></div>` : ''}
     ${'Notification' in window ? `<div class="btns"><button class="btn" onclick="pedirAvisos()">🔔 Avisos del cel: ${Notification.permission === 'granted' ? 'activados ✅' : Notification.permission === 'denied' ? 'bloqueados (actívalos en los permisos del sitio)' : 'toca para activar'}</button></div>` : ''}
@@ -1171,6 +1220,8 @@ service cloud.firestore {
 /* ================= acciones de ajustes ================= */
 document.addEventListener('change', e => {
   if (e.target.name === 'me' && S.tab === 'ajustes') { S.me = e.target.value; localStorage.setItem('ag_me', S.me); render(); toast('Listo, este cel es de ' + nom(S.me)); }
+  if (e.target.name === 'acento') { localStorage.setItem('ag_color', e.target.value); aplicarTema(); toast('🎨 Color: ' + e.target.value); }
+  if (e.target.name === 'tema') { localStorage.setItem('ag_tema', e.target.value); aplicarTema(); toast({ oscuro: '🌙 Modo oscuro', claro: '☀️ Modo claro', auto: '📱 Igual que el cel' }[e.target.value]); }
   if (e.target.id === 'h24') { localStorage.setItem('ag_24h', e.target.checked ? '1' : '0'); render(); toast(e.target.checked ? 'Formato 24 horas' : 'Formato am/pm'); }
   if (e.target.id === 'candadoSel' && esAdmin()) { S.aj = Object.assign({}, S.aj, { candado: +e.target.value }); guardarAjustes(); render(); toast('Tiempo para editar: ' + txtCandado()); }
   if (e.target.id === 'tel') { S.tel = e.target.value.trim(); localStorage.setItem('ag_tel', S.tel); toast('Número guardado'); }
