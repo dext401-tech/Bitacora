@@ -357,6 +357,80 @@ const fmtRest = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); if (t >= 36
 const esAdmin = () => !S.cloud || !!(S.user && S._amarrado && S.me === 'a' && !S.vista);
 // Modo vista: el administrador ve la app como la ve su socio, sin guardar nada
 function enVista() { if (S.vista) { toast(`👁️ Estás viendo como ${nom('b')}: aquí no se guarda nada`); return true; } return false; }
+/* ================= tarjeta de confirmación para el cliente (imagen) ================= */
+function tarjetaCliente(id) {
+  const a = agenda().find(x => x.id === id); if (!a) return;
+  const op = S._tcOp || (S._tcOp = { precio: true, instala: false });
+  abrir('🧾 Tarjeta para el cliente', `<div style="text-align:center"><img id="tcImg" alt="Tarjeta" style="width:100%;max-width:420px;border-radius:14px;box-shadow:0 8px 24px rgba(0,0,0,.5)"></div>
+    <label class="tg" style="margin-top:12px"><span><b>💵 Incluir precio</b><small>Total, anticipo y lo que resta</small></span><input type="checkbox" id="tcPrecio" ${op.precio ? 'checked' : ''}><i></i></label>
+    ${a.instala ? `<label class="tg"><span><b>🔧 Incluir hora de instalación</b><small>A qué hora llegan a instalar</small></span><input type="checkbox" id="tcInst" ${op.instala ? 'checked' : ''}><i></i></label>` : ''}
+    <div class="btns"><button class="btn wa" id="tcWa">Enviar por WhatsApp</button><button class="btn" id="tcBaj">⬇️ Guardar imagen</button></div>
+    <div class="muted" style="text-align:center">Se abre para compartir: escoge WhatsApp y el chat del cliente.</div>`);
+  const pintar = () => dibujarTarjeta(a, op).then(c => { const im = $('#tcImg'); if (im) im.src = c.toDataURL('image/jpeg', .9); S._tcCanvas = c; });
+  pintar();
+  $('#tcPrecio').onchange = e => { op.precio = e.target.checked; pintar(); };
+  if ($('#tcInst')) $('#tcInst').onchange = e => { op.instala = e.target.checked; pintar(); };
+  const nombre = 'Confirmacion ' + (a.grupo || a.lugar || 'evento').replace(/[^\w áéíóúñÁÉÍÓÚÑ-]/g, '') + ' ' + a.fecha + '.jpg';
+  const blob = () => new Promise(r => S._tcCanvas.toBlob(r, 'image/jpeg', .92));
+  $('#tcWa').onclick = async () => {
+    const b = await blob(); const f = new File([b], nombre, { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { try { await navigator.share({ files: [f], text: 'Confirmación de su evento con Audio Gallardo 🔊' }); } catch (e) { } }
+    else { descargarBlob(b, nombre); toast('Se guardó la imagen: ahora mándala desde WhatsApp'); }
+  };
+  $('#tcBaj').onclick = async () => { descargarBlob(await blob(), nombre); toast('Imagen guardada ✅'); };
+}
+function descargarBlob(b, nombre) { const u = URL.createObjectURL(b); const l = document.createElement('a'); l.href = u; l.download = nombre; document.body.appendChild(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
+function cargarImg(src) { return new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; }); }
+async function dibujarTarjeta(a, op, H) {
+  H = H || 1350; const W = 1080, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+  const NAR = '#f2a600', NAR2 = '#ffc233', F = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  // fondo
+  const bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#15110a'); bg.addColorStop(1, '#050505'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  // hilos de sonido
+  g.lineWidth = 3; [['rgba(242,166,0,.35)', 0], ['rgba(90,140,255,.25)', 1.7], ['rgba(242,166,0,.18)', 3.1]].forEach(([col, ph]) => { g.strokeStyle = col; g.beginPath(); for (let x = 0; x <= W; x += 8) { const y = 150 + Math.sin(x / 120 + ph) * 38 + Math.sin(x / 47 + ph * 2) * 10; x ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke(); });
+  // marco neón
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); };
+  g.save(); g.shadowColor = NAR; g.shadowBlur = 40; g.strokeStyle = NAR2; g.lineWidth = 5; rr(40, 40, W - 80, H - 80, 46); g.stroke(); g.restore();
+  // logo
+  const logo = await cargarImg('icon-512.png') || await cargarImg('logo-ag.png');
+  if (logo) { g.save(); g.shadowColor = 'rgba(242,140,40,.8)'; g.shadowBlur = 40; g.beginPath(); g.arc(W / 2, 175, 95, 0, 7); g.closePath(); g.fillStyle = '#000'; g.fill(); g.clip(); g.drawImage(logo, W / 2 - 95, 80, 190, 190); g.restore(); }
+  g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `800 58px ${F}`; g.fillText('AUDIO GALLARDO', W / 2, 335);
+  g.fillStyle = NAR2; g.font = `700 30px ${F}`; g.fillText('CONFIRMACIÓN DE EVENTO', W / 2, 382);
+  if (a.cliente) { g.fillStyle = '#cfcfcf'; g.font = `500 32px ${F}`; g.fillText('Para: ' + a.cliente, W / 2, 432); }
+  // fecha grande
+  const [y, m, d] = a.fecha.split('-').map(Number); const dt = new Date(y, m - 1, d);
+  const DL = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'], ML = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const yF = a.cliente ? 470 : 440;
+  g.save(); rr(110, yF, W - 220, 150, 30); const fg = g.createLinearGradient(0, yF, 0, yF + 150); fg.addColorStop(0, NAR2); fg.addColorStop(1, NAR); g.fillStyle = fg; g.shadowColor = 'rgba(242,166,0,.5)'; g.shadowBlur = 30; g.fill(); g.restore();
+  g.fillStyle = '#1a1200'; g.font = `800 64px ${F}`; g.fillText(`${DL[dt.getDay()]} ${d}`, W / 2, yF + 78); g.font = `600 34px ${F}`; g.fillText(`de ${ML[m - 1]} de ${y}`, W / 2, yF + 124);
+  // renglones
+  const filas = [];
+  if (op.instala && a.instala) filas.push(['🔧', 'Llegamos a instalar', hora12(a.instala)]);
+  if (a.hora) filas.push(['🎶', 'Hora de inicio', hora12(a.hora) + (finDe(a) ? '  →  ' + finDe(a) : '')]);
+  if (num(a.horas)) filas.push(['⏱️', 'Duración', num(a.horas) + (num(a.horas) === 1 ? ' hora' : ' horas')]);
+  if (a.sonido) filas.push(['🔊', 'Sonido', a.sonido]);
+  if (a.lugar) filas.push(['📍', 'Lugar', a.lugar]);
+  if (a.grupo) filas.push(['🎤', 'Grupo', a.grupo]);
+  g.textAlign = 'left'; let yy = yF + 220;
+  const envolver = (t, max) => { const ps = String(t).split(' '); const out = []; let l = ''; ps.forEach(p => { const n = l ? l + ' ' + p : p; if (g.measureText(n).width > max && l) { out.push(l); l = p; } else l = n; }); if (l) out.push(l); return out.slice(0, 2); };
+  filas.forEach(([ic, lb, val]) => {
+    g.font = `48px ${F}`; g.fillText(ic, 120, yy + 8);
+    g.fillStyle = '#9a9a9a'; g.font = `600 26px ${F}`; g.fillText(lb.toUpperCase(), 200, yy - 22);
+    g.fillStyle = '#fff'; g.font = `700 40px ${F}`; const ls = envolver(val, W - 320); ls.forEach((l, i) => g.fillText(l, 200, yy + 22 + i * 46));
+    yy += 108 + (ls.length - 1) * 46; g.fillStyle = '#fff';
+  });
+  // precio
+  const tot = totalAg(a), ant = num(a.anticipo);
+  if (op.precio && tot) {
+    yy += 6; g.save(); rr(110, yy, W - 220, ant ? 170 : 110, 26); g.fillStyle = 'rgba(255,255,255,.06)'; g.fill(); g.strokeStyle = 'rgba(242,166,0,.6)'; g.lineWidth = 2; g.stroke(); g.restore();
+    g.textAlign = 'left'; g.fillStyle = '#cfcfcf'; g.font = `600 32px ${F}`; g.fillText('Total', 150, yy + 65); g.textAlign = 'right'; g.fillStyle = NAR2; g.font = `800 50px ${F}`; g.fillText(money(tot), W - 150, yy + 70);
+    if (ant) { g.textAlign = 'left'; g.fillStyle = '#9a9a9a'; g.font = `500 28px ${F}`; g.fillText(`Anticipo ${money(ant)}  ·  Resta ${money(Math.max(0, tot - ant))}`, 150, yy + 130); }
+    yy += ant ? 190 : 130;
+  }
+  if (yy + 150 > H) return dibujarTarjeta(a, op, Math.ceil(yy + 150));   // no cupo: se hace más alta
+  g.textAlign = 'center'; g.fillStyle = '#8a8a8a'; g.font = `500 28px ${F}`; g.fillText('¡Gracias por su preferencia! 🔊', W / 2, H - 95);
+  return c;
+}
 function guardarRobotUrl() {
   if (!esAdmin()) return;
   const u = ($('#robotUrl').value || '').trim();
@@ -998,12 +1072,13 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '4.3';
+const VERSION = '4.4';
 const NOVEDADES = [
   'Al registrar un evento, la fecha de la agenda se actualiza con las horas, el precio y el sonido reales (también en Google Calendar)',
   'Samsung Internet ya no oscurece los colores de la app',
   'En la agenda, los eventos ya registrados muestran la ganancia (ya sin staff, gasolina ni gastos)',
-  'Al tocar un evento ya registrado en la agenda, se abre su registro de Dinero'
+  'Al tocar un evento ya registrado en la agenda, se abre su registro de Dinero',
+  'Tarjeta de confirmación para el cliente (imagen para mandar por WhatsApp): en la fecha → 🧾 Tarjeta para el cliente'
 ];
 function revisarVersion() {
   if ($('#login') || $('#nuevaVer')) return;
@@ -1664,6 +1739,7 @@ function detalleAg(id) {
     ${botonesCal(id)}
     ${S.cloud ? `<button class="btn" onclick="mandarAlChat('agenda','${id}')">💬 Mandar al chat</button>` : ''}
     <a class="btn wa" style="text-align:center;text-decoration:none" href="${waUrl(textoAg(a))}" target="_blank">Mandar por WhatsApp</a>
+    ${a.estado !== 'cancelado' ? `<button class="btn pri" onclick="tarjetaCliente('${id}')">🧾 Tarjeta para el cliente</button>` : ''}
     ${tel ? `<a class="btn" style="text-align:center;text-decoration:none" href="tel:${esc(tel)}">📞 Llamar al cliente</a>` : ''}
     <button class="btn" onclick="formAgenda('${id}')">✏️ Editar</button>
     ${a.estado === 'cancelado' ? `<button class="btn" onclick="cambiarEstadoAg('${id}','')">↩️ Reactivar</button>` : a.estado !== 'hecho' ? `<button class="btn" onclick="if(confirmar('canc','Toca otra vez para cancelar')){cambiarEstadoAg('${id}','cancelado')}">❌ Se canceló</button>` : ''}
