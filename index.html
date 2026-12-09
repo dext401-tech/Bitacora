@@ -917,10 +917,27 @@ function avisoCel(body, tag) {
   else { try { new Notification('🔊 Audio Gallardo', { body }); } catch (e) { } }
   return true;
 }
-function probarAqui() {
+// Prueba en este cel con diagnóstico: dice si la app sí creó el aviso o si algo lo está bloqueando
+async function probarAqui() {
   if (!('Notification' in window)) { toast('Este navegador no soporta avisos'); return; }
   if (Notification.permission !== 'granted') { toast('Primero activa los avisos del cel'); pedirAvisos(); return; }
-  avisoCel('🔔 Prueba: si ves esto, los avisos funcionan en este cel ✅'); toast('Aviso de prueba enviado a este cel');
+  const nav = /SamsungBrowser/i.test(navigator.userAgent) ? 'Samsung Internet' : /Brave/i.test(navigator.userAgent) || navigator.brave ? 'Brave' : 'Chrome';
+  let reg = null, creada = false, err = '';
+  try { reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration(); } catch (e) { err = e.message; }
+  if (reg) {
+    const tag = 'prueba-' + Date.now();
+    try { await reg.showNotification('🔊 Audio Gallardo', { body: '🔔 Prueba: si ves esto, los avisos funcionan en este cel ✅', icon: 'icon-192.png', badge: 'badge.png', tag });
+      const ns = await reg.getNotifications({ tag }); creada = ns.length > 0; } catch (e) { err = e.message || String(e); }
+  } else if (!err) err = 'La parte de la app que muestra los avisos (service worker) no está activa';
+  const pasosSam = `<ol style="margin:6px 0 0 18px;padding:0;line-height:1.5">
+      <li><b>Ajustes del cel → Notificaciones → Notificaciones de apps → Samsung Internet</b>: actívalo.</li>
+      <li>Ahí mismo entra a <b>Categorías de notificación</b> y prende la del sitio <b>dext401-tech.github.io</b> (o "Notificaciones de sitios web").</li>
+      <li>Revisa que no esté en <b>No molestar</b> ni que Samsung Internet esté en <b>Apps en suspensión</b> (Ajustes → Batería → Límites de uso en segundo plano).</li></ol>`;
+  const pasosOtro = `<ol style="margin:6px 0 0 18px;padding:0;line-height:1.5"><li><b>Ajustes del cel → Notificaciones → ${nav}</b>: actívalo, incluidas sus categorías.</li><li>Quita ${nav} de <b>Apps en suspensión</b> (Ajustes → Batería).</li></ol>`;
+  abrir('🔔 Prueba de avisos', creada
+    ? `<div class="lockb open">✅ La app <b>sí creó</b> el aviso en este cel.</div><div class="muted" style="margin:8px 0">Si te salió arriba en la barra, todo bien. <b>Si no lo viste</b>, Android lo está escondiendo. Revisa esto en ${nav}:</div>${nav === 'Samsung Internet' ? pasosSam : pasosOtro}
+       <div class="muted" style="margin-top:10px">Avisos con la app cerrada: <b>${S.push === 'ok' ? 'registrado ✅' : esc(S.push || 'sin registrar')}</b></div>`
+    : `<div class="lockb">❌ El navegador no dejó crear el aviso.</div><div class="muted" style="margin:8px 0">${esc(err || 'Sin detalle')}</div>${nav === 'Samsung Internet' ? pasosSam : pasosOtro}`);
 }
 function probarSocio() {
   if (enVista()) return;
@@ -1072,13 +1089,14 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '4.4';
+const VERSION = '4.5';
 const NOVEDADES = [
   'Al registrar un evento, la fecha de la agenda se actualiza con las horas, el precio y el sonido reales (también en Google Calendar)',
   'Samsung Internet ya no oscurece los colores de la app',
   'En la agenda, los eventos ya registrados muestran la ganancia (ya sin staff, gasolina ni gastos)',
   'Al tocar un evento ya registrado en la agenda, se abre su registro de Dinero',
-  'Tarjeta de confirmación para el cliente (imagen para mandar por WhatsApp): en la fecha → 🧾 Tarjeta para el cliente'
+  'Tarjeta de confirmación para el cliente (imagen para mandar por WhatsApp): en la fecha → 🧾 Tarjeta para el cliente',
+  '"Probar en este cel" ahora te dice si el aviso se creó y qué revisar si no te llega'
 ];
 function revisarVersion() {
   if ($('#login') || $('#nuevaVer')) return;
