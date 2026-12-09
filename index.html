@@ -266,6 +266,14 @@ const fmtRest = ms => { const t = Math.max(0, Math.ceil(ms / 1000)); if (t >= 36
 const esAdmin = () => !S.cloud || !!(S.user && S._amarrado && S.me === 'a' && !S.vista);
 // Modo vista: el administrador ve la app como la ve su socio, sin guardar nada
 function enVista() { if (S.vista) { toast(`👁️ Estás viendo como ${nom('b')}: aquí no se guarda nada`); return true; } return false; }
+function guardarRobotUrl() {
+  if (!esAdmin()) return;
+  const u = ($('#robotUrl').value || '').trim();
+  if (u && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) { toast('Ese link no es del robot: debe empezar con https://script.google.com/macros/s/ y terminar en /exec'); return; }
+  S.aj = Object.assign({}, S.aj, { robotUrl: u }); guardarAjustes(); render();
+  toast(u ? '⚡ Listo: avisos al instante' : 'Link quitado');
+  if (u) fetch(u + '?t=' + Date.now(), { mode: 'no-cors' }).catch(() => { });
+}
 function verComo(on) {
   if (on) { if (!S.cloud || S.me !== 'a') return; S._meReal = S.me; S.me = 'b'; S.vista = true; }
   else { if (!S.vista) return; S.me = S._meReal || 'a'; S.vista = false; }
@@ -389,7 +397,7 @@ function borrar(id) {
   if (enVista()) return false;
   const m = movs().find(x => x.id === id);
   if (m && (cerrado(m) || m.tipo === 'ajustecaja')) { toast('🔒 Ya no se puede borrar'); return false; }
-  if (S.cloud) { S.nubeMovs = S.nubeMovs.filter(x => x.id !== id); store('ag_movs_nube', S.nubeMovs); if (FB) FB.del(id).catch(errEscritura); }
+  if (S.cloud) { S.nubeMovs = S.nubeMovs.filter(x => x.id !== id); store('ag_movs_nube', S.nubeMovs); if (FB) { FB.del(id).catch(errEscritura); if (FB.aviso && m) { const t = { evento: 'el evento ' + (m.grupo || m.lugar || ''), gasto: 'el gasto ' + (m.concepto || ''), pago: 'un pago entre socios', retiro: 'un retiro de caja', correccion: 'una corrección' }[m.tipo] || 'un registro'; FB.aviso('del_' + id, `🗑️ ${nom(S.me)} borró ${t.trim()} (${money(Math.abs(montoMov(m)))})`); } } }
   else { S.local = S.local.filter(x => x.id !== id); store('ag_movs', S.local); }
   render(); return true;
 }
@@ -417,6 +425,13 @@ function guardarAjustes() {
 const FBV = '10.12.2';
 // Clave pública de Web Push (Firebase → Configuración del proyecto → Cloud Messaging → Certificados push web)
 const VAPID = 'BDGkAqenNUg5ts0mvmVLGxI6k9wUZ8YdzqOHY-y3KknDV6uufitH9bOvBRNsKoabLAJQowSDqea6tCZ37N26I1E';
+// Le da un toque al robot para que mande el push al momento (si no, lo manda en su vuelta de cada minuto)
+function despertarRobot() {
+  const u = String(S.aj.robotUrl || '');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(u)) return;
+  clearTimeout(despertarRobot.t);
+  despertarRobot.t = setTimeout(() => { fetch(u + '?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store' }).catch(() => { }); }, 300);
+}
 // Registra este cel para recibir avisos aunque la app esté cerrada (los manda el robot)
 async function activarPush() {
   if (!S.cloud || !S.me || !S._amarrado || S.vista || !('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
@@ -429,6 +444,7 @@ async function activarPush() {
     if (!tok) { S.push = 'No se pudo registrar este cel'; return; }
     if (FB && FB.pres) await FB.pres({ push: tok, pushAct: Date.now() });
     S.push = 'ok';
+    try { if (window.caches && S.user && S.user.refreshToken) { const c = await caches.open('ag-avisos'); await c.put(reg.scope + 'cfg', new Response(JSON.stringify({ apiKey: S.cloud.config.apiKey, projectId: S.cloud.config.projectId, code: S.cloud.code, me: S.me, rt: S.user.refreshToken }))); } } catch (e) { }
   } catch (e) {
     S.push = /push service|AbortError|registration/i.test(String(e && (e.message || e))) ? 'El navegador bloqueó los avisos push (en Brave: Configuración → Privacidad → "Usar los servicios de Google para mensajes push")' : 'No se pudo activar: ' + String(e && (e.message || e)).slice(0, 120);
   }
@@ -488,7 +504,13 @@ async function conectarNube() {
     FB.saveAg = a => fs.setDoc(fs.doc(colAg, a.id), a);
     // Aviso para el robot: él lo manda como push al cel del otro aunque tenga la app cerrada
     const colAv = fs.collection(db, 'negocios', S.cloud.code, 'avisos');
-    FB.aviso = (tag, txt) => S.me && S._amarrado && !S.vista && txt ? fs.setDoc(fs.doc(colAv, String(tag).replace(/\//g, '_')), { para: otro(S.me), de: S.me, txt: String(txt).slice(0, 300), ts: Date.now() }).catch(() => { }) : null;
+    // Limpieza: los avisos solo sirven unos minutos; una vez al día se borran los de hace más de 2 días
+    if (localStorage.getItem('ag_limpiaAv') !== hoy()) setTimeout(() => {
+      localStorage.setItem('ag_limpiaAv', hoy());
+      fs.getDocs(fs.query(colAv, fs.where('ts', '<', Date.now() - 2 * 86400000), fs.limit(300)))
+        .then(q => q.docs.forEach(d => fs.deleteDoc(d.ref).catch(() => { }))).catch(() => { });
+    }, 15000);
+    FB.aviso = (tag, txt) => S.me && S._amarrado && !S.vista && txt ? fs.setDoc(fs.doc(colAv, String(tag).replace(/\//g, '_')), { para: otro(S.me), de: S.me, txt: String(txt).slice(0, 300), ts: Date.now() }).then(despertarRobot).catch(() => { }) : null;
     FB.delAg = id => fs.deleteDoc(fs.doc(colAg, id));
     const pingDoc = fs.doc(db, 'negocios', S.cloud.code, 'ajustes', 'ping');
     FB.ping = d => fs.setDoc(pingDoc, d);
@@ -515,6 +537,7 @@ async function conectarNube() {
         const nuevos = S.chat.filter(m => !antes.has(m.id) && m.de !== S.me && m.ts > ARRANQUE);
         if (nuevos.length && (S.tab !== 'chat' || document.hidden)) { const u = nuevos[nuevos.length - 1]; const txt = `💬 ${nom(u.de)}: ${u.texto || (u.ref ? 'compartió un registro' : '')}`; if (!document.hidden) toast(txt); avisoCel(txt, u.id); }
         nuevos.forEach(m => yaAvisado(m.id));
+        marcarEntregado();
         render();
       }, errorNube);
     };
@@ -783,6 +806,7 @@ function pintarChat(abajo) {
   const est = $('#chatEst'); if (est) est.innerHTML = estadoOtro();
   const pegado = abajo || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
   const leidoOtro = num((S.pres[otro(S.me || 'a')] || {}).leido);
+  const entregOtro = Math.max(leidoOtro, num((S.pres[otro(S.me || 'a')] || {}).entregado));
   const l = S.chat.slice().sort((a, b) => a.ts - b.ts);
   let h = l.length >= S.chatLimite ? `<button class="btn sm" style="align-self:center" onclick="masChat()">Ver mensajes anteriores</button>` : '';
   if (!l.length) h += '<div class="muted" style="text-align:center;margin-top:30px">Aún no hay mensajes. ¡Escribe el primero! 👋</div>';
@@ -792,11 +816,16 @@ function pintarChat(abajo) {
     if (k !== dia) { dia = k; h += `<div class="fechachat">${esc(fechaLarga(d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())))}</div>`; }
     const yo = m.de === S.me;
     const ref = m.ref ? `<span class="refc" onclick="${m.ref.tipo === 'agenda' ? `detalleAg('${m.ref.id}')` : `detalle('${m.ref.id}')`}">${m.ref.tipo === 'agenda' ? '📅 ' : '💰 '}${waHtml(m.ref.titulo || '')}</span>` : '';
-    h += `<div class="bub ${yo ? 'yo' : 'el'}">${ref}${esc(m.texto || '')}<span class="hr">${hora12(pad(d.getHours()) + ':' + pad(d.getMinutes()))}${yo ? ` <span class="${leidoOtro >= m.ts ? 'ok' : ''}">${leidoOtro >= m.ts ? '✓✓' : '✓'}</span>` : ''}</span></div>`;
+    h += `<div class="bub ${yo ? 'yo' : 'el'}">${ref}${esc(m.texto || '')}<span class="hr">${hora12(pad(d.getHours()) + ':' + pad(d.getMinutes()))}${yo ? ` <span class="${leidoOtro >= m.ts ? 'ok' : ''}">${entregOtro >= m.ts ? '✓✓' : '✓'}</span>` : ''}</span></div>`;
   }
   box.innerHTML = h;
   if (pegado) box.scrollTop = box.scrollHeight;
   marcarLeido();
+}
+function marcarEntregado() {
+  if (!FB || !FB.pres || !S.me || !S._amarrado || S.vista) return;
+  const ult = S.chat.filter(m => m.de !== S.me).reduce((a, m) => Math.max(a, num(m.ts)), 0);
+  if (ult && ult > num((S.pres[S.me] || {}).entregado)) { S.pres[S.me] = Object.assign({}, S.pres[S.me], { entregado: ult }); FB.pres({ entregado: ult }); }
 }
 function marcarLeido() {
   if (S.tab !== 'chat' || document.hidden || !FB || !FB.pres || !S.me) return;
@@ -878,8 +907,11 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '3.7';
+const VERSION = '3.8';
 const NOVEDADES = [
+  'Avisos al instante: llegan en segundos',
+  'Chat con palomitas como WhatsApp: ✓ enviado, ✓✓ le llegó, ✓✓ azules ya lo leyó',
+  'Aviso cuando alguien borra un registro',
   'Botones nuevos en 3D: se hunden al tocarlos',
   'Reloj nuevo para escoger la hora, con switch AM / PM',
   'Avisos aunque la app esté cerrada'
@@ -1065,6 +1097,10 @@ service cloud.firestore {
   ${esAdmin() ? `<div class="card"><h2>🛡️ Administrador ${S.cloud ? '<span class="lbl">(solo tú lo ves)</span>' : ''}</h2>
     <label class="f"><span>⏱️ Tiempo para editar o borrar un registro</span><select id="candadoSel">${[[5, '5 minutos'], [10, '10 minutos (normal)'], [15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [180, '3 horas'], [1440, '1 día'], [0, '🔓 Libre (sin candado)']].map(([v, t]) => `<option value="${v}" ${candadoMin() === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
     <div class="muted">Aplica para los dos celulares. Con <b>Libre</b> se puede cambiar o borrar cualquier cosa, aunque sea vieja; cuando termines regrésalo a 10 minutos y todo lo viejo vuelve a quedar con candado 🔒.</div>
+    ${S.cloud ? `<div class="sec">⚡ Avisos al instante</div>
+    <label class="f"><span>Link del robot (Apps Script → Implementar → Aplicación web)</span><input id="robotUrl" placeholder="https://script.google.com/macros/s/…/exec" value="${esc(S.aj.robotUrl || '')}" autocomplete="off"></label>
+    <div class="btns"><button class="btn" onclick="guardarRobotUrl()">${S.aj.robotUrl ? '✅ Guardado · toca para cambiarlo' : 'Guardar link del robot'}</button></div>
+    <div class="muted">${S.aj.robotUrl ? 'Los avisos se mandan en segundos.' : 'Sin el link, los avisos llegan en máximo 1 minuto.'}</div>` : ''}
     ${S.cloud ? `<div class="btns"><button class="btn" onclick="verComo(true)">👁️ Ver la app como la ve ${esc(nom('b'))}</button></div>
     <div class="muted">Es solo para ver: mientras estés así no se guarda nada y ${esc(nom('b'))} no se entera.</div>` : ''}
   </div>` : ''}
