@@ -1156,7 +1156,7 @@ function nieve() {
   const g = c.getContext('2d'); let W, H, dpr = Math.min(2, devicePixelRatio || 1);
   const tam = () => { W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px'; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
   tam(); addEventListener('resize', tam);
-  const N = Math.round(Math.min(32, W / 12));
+  const N = Math.round(Math.min(19, W / 20));
   // copo de nieve dibujado una vez (6 brazos con ramitas) y luego se reusa
   const sprite = col => { const S2 = 64, k = document.createElement('canvas'); k.width = k.height = S2; const x = k.getContext('2d'); x.translate(S2 / 2, S2 / 2);
     x.strokeStyle = col; x.lineCap = 'round'; x.shadowColor = col; x.shadowBlur = 3;
@@ -1164,7 +1164,7 @@ function nieve() {
       x.lineWidth = 2.4; [[-11, 8], [-19, 6]].forEach(([y, l]) => { x.beginPath(); x.moveTo(0, y); x.lineTo(-l, y - l); x.moveTo(0, y); x.lineTo(l, y - l); x.stroke(); }); x.restore(); }
     x.beginPath(); x.arc(0, 0, 3.5, 0, 6.28); x.fillStyle = col; x.fill(); return k; };
   const spBlanco = sprite('#ffffff'), spAzul = sprite('#7c99c2');
-  const copos = Array.from({ length: N }, () => { const z = Math.random(); return { x: Math.random() * W, y: Math.random() * H, r: 5 + z * 9, v: .35 + z * .9, d: Math.random() * 6.28, a: .35 + z * .45, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .03 }; });
+  const copos = Array.from({ length: N }, () => { const z = Math.random(); return { x: Math.random() * W, y: Math.random() * H, r: 2.5 + z * 4.5, v: .35 + z * .9, d: Math.random() * 6.28, a: .35 + z * .45, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .03 }; });
   let t0 = performance.now();
   const paso = t => {
     const dt = Math.min(50, t - t0) / 16.7; t0 = t;
