@@ -303,6 +303,8 @@ html[data-tema="claro"] #hoyEv .hc{box-shadow:0 0 4px var(--ac1),0 0 16px var(--
 @media (prefers-reduced-motion:reduce){#hoyEv .hc{animation:none}}
 
 html{color-scheme:dark} html[data-tema="claro"]{color-scheme:light}
+
+#nieve{position:fixed;inset:0;pointer-events:none;z-index:30}
 </style>
 </head>
 <body>
@@ -1089,14 +1091,9 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '4.5';
+const VERSION = '4.6';
 const NOVEDADES = [
-  'Al registrar un evento, la fecha de la agenda se actualiza con las horas, el precio y el sonido reales (también en Google Calendar)',
-  'Samsung Internet ya no oscurece los colores de la app',
-  'En la agenda, los eventos ya registrados muestran la ganancia (ya sin staff, gasolina ni gastos)',
-  'Al tocar un evento ya registrado en la agenda, se abre su registro de Dinero',
-  'Tarjeta de confirmación para el cliente (imagen para mandar por WhatsApp): en la fecha → 🧾 Tarjeta para el cliente',
-  '"Probar en este cel" ahora te dice si el aviso se creó y qué revisar si no te llega'
+  '🎄 Nuevo diseño navideño'
 ];
 function revisarVersion() {
   if ($('#login') || $('#nuevaVer')) return;
@@ -1148,8 +1145,45 @@ function revisarHoy() {
   });
   document.body.appendChild(el); requestAnimationFrame(() => el.classList.add('on'));
 }
+/* ================= nieve navideña ================= */
+// Por default prendida del 1 de diciembre al 6 de enero; cada quien la puede apagar en Ajustes
+function nieveOn() { const v = localStorage.getItem('ag_nieve'); if (v) return v === '1'; const d = new Date(); return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6); }
+function nieve() {
+  let c = document.getElementById('nieve');
+  if (!nieveOn() || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) { if (c) { cancelAnimationFrame(c._raf); c.remove(); } return; }
+  if (c) return;
+  c = document.createElement('canvas'); c.id = 'nieve'; document.body.appendChild(c);
+  const g = c.getContext('2d'); let W, H, dpr = Math.min(2, devicePixelRatio || 1);
+  const tam = () => { W = innerWidth; H = innerHeight; c.width = W * dpr; c.height = H * dpr; c.style.width = W + 'px'; c.style.height = H + 'px'; g.setTransform(dpr, 0, 0, dpr, 0, 0); };
+  tam(); addEventListener('resize', tam);
+  const N = Math.round(Math.min(32, W / 12));
+  // copo de nieve dibujado una vez (6 brazos con ramitas) y luego se reusa
+  const sprite = col => { const S2 = 64, k = document.createElement('canvas'); k.width = k.height = S2; const x = k.getContext('2d'); x.translate(S2 / 2, S2 / 2);
+    x.strokeStyle = col; x.lineCap = 'round'; x.shadowColor = col; x.shadowBlur = 3;
+    for (let i = 0; i < 6; i++) { x.save(); x.rotate(i * Math.PI / 3); x.lineWidth = 3.2; x.beginPath(); x.moveTo(0, 0); x.lineTo(0, -27); x.stroke();
+      x.lineWidth = 2.4; [[-11, 8], [-19, 6]].forEach(([y, l]) => { x.beginPath(); x.moveTo(0, y); x.lineTo(-l, y - l); x.moveTo(0, y); x.lineTo(l, y - l); x.stroke(); }); x.restore(); }
+    x.beginPath(); x.arc(0, 0, 3.5, 0, 6.28); x.fillStyle = col; x.fill(); return k; };
+  const spBlanco = sprite('#ffffff'), spAzul = sprite('#7c99c2');
+  const copos = Array.from({ length: N }, () => { const z = Math.random(); return { x: Math.random() * W, y: Math.random() * H, r: 5 + z * 9, v: .35 + z * .9, d: Math.random() * 6.28, a: .35 + z * .45, rot: Math.random() * 6.28, vr: (Math.random() - .5) * .03 }; });
+  let t0 = performance.now();
+  const paso = t => {
+    const dt = Math.min(50, t - t0) / 16.7; t0 = t;
+    g.clearRect(0, 0, W, H);
+    const claro = document.documentElement.dataset.tema === 'claro';
+    copos.forEach(f => {
+      f.y += f.v * dt; f.d += .015 * dt; f.x += Math.sin(f.d) * .45 * dt;
+      if (f.y > H + 5) { f.y = -5; f.x = Math.random() * W; } if (f.x > W + 5) f.x = -5; if (f.x < -5) f.x = W + 5;
+      f.rot += f.vr * dt;
+      g.save(); g.globalAlpha = f.a; g.translate(f.x, f.y); g.rotate(f.rot); g.drawImage(claro ? spAzul : spBlanco, -f.r, -f.r, f.r * 2, f.r * 2); g.restore();
+    });
+    c._raf = requestAnimationFrame(paso);
+  };
+  c._raf = requestAnimationFrame(paso);
+  document.addEventListener('visibilitychange', () => { const cc = document.getElementById('nieve'); if (!cc) return; if (document.hidden) cancelAnimationFrame(cc._raf); else { t0 = performance.now(); cc._raf = requestAnimationFrame(paso); } });
+}
 function render() {
   setTimeout(revisarVersion, 600);
+  nieve();
   setTimeout(sincronizarAgenda, 1500);
   setTimeout(revisarHoy, 1200);
   let vb = document.getElementById('vistaBar');
@@ -1311,6 +1345,7 @@ service cloud.firestore {
     <div class="muted">Si lo dejas vacío, WhatsApp te deja escoger el chat o grupo al mandar.</div>
     <label class="f" style="margin-top:12px"><span>🎨 Apariencia (solo en este cel)</span><div class="seg s4">${[['oscuro', '🌙 Oscuro'], ['oled', '⚫ Negro'], ['claro', '☀️ Claro'], ['auto', '📱 Auto']].map(([k, t]) => `<label><input type="radio" name="tema" value="${k}" ${(localStorage.getItem('ag_tema') || 'oscuro') === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></label>
     <div style="margin-bottom:12px"><span style="display:block;font-size:12px;color:var(--text-secondary);margin:0 0 6px 2px">🌈 Color de la app (solo en este cel)</span><div class="colores tema-col">${[['naranja', '#f2a600', 'Naranja AG'], ['azul', '#2b7fe0', 'Azul'], ['verde', '#14b85a', 'Verde'], ['rojo', '#d9161c', 'Rojo'], ['morado', '#8b6cf0', 'Morado'], ['rosa', '#e24d8b', 'Rosa']].map(([k, c, t]) => `<label title="${t}"><input type="radio" name="acento" value="${k}" ${(localStorage.getItem('ag_color') || 'naranja') === k ? 'checked' : ''}><span style="background:${c}"></span></label>`).join('')}</div></div>
+    <label class="tg"><span><b>❄️ Nieve navideña</b><small>Copitos cayendo en la app (solo en este cel)</small></span><input type="checkbox" id="nieveSw" ${nieveOn() ? 'checked' : ''}><i></i></label>
     <label class="tg"><span><b>🕐 Formato 24 horas</b><small>Ver 13:00 en lugar de 1 pm (solo en este cel)</small></span><input type="checkbox" id="h24" ${localStorage.getItem('ag_24h') === '1' ? 'checked' : ''}><i></i></label>
     ${'Notification' in window ? `<div class="btns"><div class="row"><button class="btn" onclick="probarAqui()">🔔 Probar en este cel</button>${S.cloud ? `<button class="btn" onclick="probarSocio()">📲 Probar con ${esc(nom(otro(S.me || 'a')))}</button>` : ''}</div></div>` : ''}
     ${'Notification' in window ? `<div class="btns"><button class="btn" onclick="pedirAvisos()">🔔 Avisos del cel: ${Notification.permission === 'granted' ? 'activados ✅' : Notification.permission === 'denied' ? 'bloqueados (actívalos en los permisos del sitio)' : 'toca para activar'}</button></div>` : ''}
@@ -1394,6 +1429,7 @@ service cloud.firestore {
 /* ================= acciones de ajustes ================= */
 document.addEventListener('change', e => {
   if (e.target.name === 'me' && S.tab === 'ajustes') { S.me = e.target.value; localStorage.setItem('ag_me', S.me); render(); toast('Listo, este cel es de ' + nom(S.me)); }
+  if (e.target.id === 'nieveSw') { localStorage.setItem('ag_nieve', e.target.checked ? '1' : '0'); nieve(); toast(e.target.checked ? '❄️ ¡Que nieve!' : 'Nieve apagada'); }
   if (e.target.name === 'acento') { localStorage.setItem('ag_color', e.target.value); aplicarTema(); toast('🎨 Color: ' + e.target.value); }
   if (e.target.name === 'tema') { localStorage.setItem('ag_tema', e.target.value); aplicarTema(); toast({ oscuro: '🌙 Modo oscuro', oled: '⚫ Modo negro (ahorra pila en pantallas AMOLED)', claro: '☀️ Modo claro', auto: '📱 Igual que el cel' }[e.target.value]); }
   if (e.target.id === 'h24') { localStorage.setItem('ag_24h', e.target.checked ? '1' : '0'); render(); toast(e.target.checked ? 'Formato 24 horas' : 'Formato am/pm'); }
