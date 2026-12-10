@@ -451,6 +451,8 @@ const COLORES = [['rojo', '#e5484d'], ['naranja', '#e76624'], ['amarillo', '#d28
 const VERDE = '#0aac23';
 const colorAg = a => a.estado === 'hecho' || a._bit ? VERDE : (COLORES.find(c => c[0] === a.color) || COLORES[0])[1];
 const SONIDOS = ['Monitores', '1 Lado', '1 X Lado', '2 X Lado'];
+// Horas totales del evento: las del cobro + las del extra (ej. 2 h más con monitores)
+const horasTot = m => num(m.horas) + num(m.horasExtra);
 const valorCorr = m => num(m.monto) * (m.signo === '-' ? -1 : 1);
 
 /* ================= estado ================= */
@@ -525,13 +527,13 @@ function stats(list) {
   const r = { ingreso: 0, gastos: 0, eventos: 0, horas: 0, cat: { Gasolina: 0, Staff: 0, 'Comida / cena': 0, 'Otros del evento': 0, 'Gastos generales': 0, 'Correcciones': 0 }, grupos: {}, porSocio: { a: 0, b: 0 }, sonidos: {} };
   for (const m of list) {
     if (m.tipo === 'evento') {
-      r.eventos++; r.horas += num(m.horas); r.ingreso += num(m.cobrado) + num(m.extra);
+      r.eventos++; r.horas += horasTot(m); r.ingreso += num(m.cobrado) + num(m.extra);
       r.cat.Gasolina += num(m.gasolina); r.cat.Staff += num(m.staff); r.cat['Comida / cena'] += num(m.comida); r.cat['Otros del evento'] += num(m.otros);
       r.gastos += gastosEvento(m);
       const g = (m.grupo || 'Sin grupo').trim(); r.grupos[g] = (r.grupos[g] || 0) + num(m.cobrado) + num(m.extra);
       r.porSocio[m.fue || 'a']++;
       const so = m.sonido || 'Sin especificar'; const o = r.sonidos[so] || (r.sonidos[so] = { n: 0, ingreso: 0, horas: 0, gan: 0 });
-      o.n++; o.ingreso += num(m.cobrado); o.horas += num(m.horas); o.gan += montoMov(m);
+      o.n++; o.ingreso += num(m.cobrado); o.horas += horasTot(m); o.gan += montoMov(m);
     } else if (m.tipo === 'gasto') { r.gastos += num(m.monto); const ck = m.cat === 'camioneta' ? (S.aj.pagoNombre || 'Camioneta') : 'Gastos generales'; r.cat[ck] = (r.cat[ck] || 0) + num(m.monto); }
     else if (m.tipo === 'correccion') { const v = valorCorr(m); if (v >= 0) r.ingreso += v; else { r.gastos -= v; r.cat['Correcciones'] -= v; } }
   }
@@ -768,7 +770,8 @@ function textoMov(m) {
     L.push(bullet('Fue', nom(m.fue)));
     if (m.sonido) L.push(linea('🔈', 'Sonido', m.sonido));
     L.push(num(m.horas) ? linea('⏱️', 'Cobro', `${num(m.horas)} h × ${money(num(m.precioHora))} = ${money(num(m.cobrado))}`) : linea('💵', 'Cobrado', money(num(m.cobrado))));
-    if (num(m.extra)) L.push(linea('💵', 'Extra', money(num(m.extra)) + (m.extraNota ? ' (' + m.extraNota + ')' : '')));
+    if (num(m.extra)) L.push(linea('💵', 'Extra', (num(m.horasExtra) ? `${num(m.horasExtra)} h${m.sonidoExtra ? ' con ' + m.sonidoExtra : ''} = ` : '') + money(num(m.extra)) + (m.extraNota ? ' (' + m.extraNota + ')' : '')));
+    if (num(m.horasExtra)) L.push(linea('⏱️', 'Horas en total', horasTot(m) + ' h'));
     if (num(m.anticipo)) L.push(linea('💰', 'Anticipo', `${money(num(m.anticipo))} (lo recibió ${nom(m.anticipoDe)})`));
     if (num(m.gasolina)) L.push(linea('⛽', 'Gasolina', money(num(m.gasolina))));
     if (num(m.staff)) L.push(linea('👷', 'Staff', money(num(m.staff))));
@@ -1091,9 +1094,9 @@ async function cerrarSesion() { if (enVista()) return;  if (!confirmar('salir', 
 
 /* ================= vistas ================= */
 /* ================= aviso de versión nueva ================= */
-const VERSION = '4.6';
+const VERSION = '4.7';
 const NOVEDADES = [
-  '🎄 Nuevo diseño navideño'
+  '⏱️ Horas en el dinero extra: si se rentó más tiempo (ej. 2 h con monitores) se suman a las horas del evento'
 ];
 function revisarVersion() {
   if ($('#login') || $('#nuevaVer')) return;
@@ -1483,7 +1486,7 @@ const _conf = {};
 function confirmar(k, msg) { if (_conf[k] && Date.now() - _conf[k] < 4000) { delete _conf[k]; return true; } _conf[k] = Date.now(); toast(msg); return false; }
 function descargar(nombre, contenido, tipo) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido], { type: tipo })); a.download = nombre; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500); }
 function exportarCSV() {
-  const cols = ['fecha', 'tipo', 'grupo', 'lugar', 'concepto', 'fue', 'sonido', 'horas', 'precioHora', 'cobrado', 'extra', 'extraNota', 'gasolina', 'staff', 'comida', 'otros', 'monto', 'ganancia', 'cobro', 'pago', 'cat', 'anticipo', 'anticipoDe', 'de', 'a', 'quien', 'notas'];
+  const cols = ['fecha', 'tipo', 'grupo', 'lugar', 'concepto', 'fue', 'sonido', 'horas', 'precioHora', 'cobrado', 'extra', 'extraNota', 'horasExtra', 'sonidoExtra', 'gasolina', 'staff', 'comida', 'otros', 'monto', 'ganancia', 'cobro', 'pago', 'cat', 'anticipo', 'anticipoDe', 'de', 'a', 'quien', 'notas'];
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   const filas = movs().slice().sort((a, b) => (a.fecha || '').localeCompare(b.fecha || '')).map(m => cols.map(c => {
     if (c === 'ganancia') return q(m.tipo === 'pago' ? '' : montoMov(m));
@@ -1502,7 +1505,7 @@ function importarJSON(file) {
 
 /* ================= agenda ================= */
 // Lo que se registró en Dinero manda sobre lo que se había agendado (horas, precio, sonido, quién fue)
-function datosDeEvento(m) { return { horas: num(m.horas), precioHora: num(m.precioHora), total: num(m.cobrado) + num(m.extra), sonido: m.sonido || '', quien: m.fue || '' }; }
+function datosDeEvento(m) { return { horas: horasTot(m), precioHora: num(m.precioHora), total: num(m.cobrado) + num(m.extra), sonido: m.sonido || '', quien: m.fue || '' }; }
 function difiereDeEvento(a, m) { const d = datosDeEvento(m); return Object.keys(d).some(k => String(d[k] || '') !== String(a[k] || '')); }
 // Arregla las fechas ya registradas cuyo evento en Dinero quedó distinto (lo hace el cel del administrador, sin mandar avisos)
 function sincronizarAgenda() {
@@ -1557,7 +1560,7 @@ function lineasAg(a, neg) {
   L.push(E('🎶', 'Toca', `${a.instala && a.hora ? diaCorto(a.fecha, madrugada(a) ? 1 : 0) + ' ' + (madrugada(a) ? '(madrugada) ' : '') : ''}${tocaTxt(a).replace(' → ', ' a ')}`));
   if (a.sonido) L.push(E('🔈', 'Sonido', a.sonido));
   if (a.quien) L.push(E('👤', 'Va', nom(a.quien)));
-  if (totalAg(a)) L.push(E('💵', 'Acordado', money(totalAg(a)) + (num(a.precioHora) && num(a.horas) ? ` (${num(a.horas)} h × ${money(num(a.precioHora))})` : '')));
+  if (totalAg(a)) L.push(E('💵', 'Acordado', money(totalAg(a)) + (num(a.precioHora) && num(a.horas) && Math.abs(totalAg(a) - num(a.horas) * num(a.precioHora)) < 1 ? ` (${num(a.horas)} h × ${money(num(a.precioHora))})` : '')));
   if (num(a.anticipo)) L.push(E('💰', 'Anticipo', `${money(num(a.anticipo))} (lo recibió ${nom(a.anticipoDe)})`));
   if (num(a.anticipo) && totalAg(a) > num(a.anticipo) && a.estado !== 'hecho') L.push(E('💵', 'Falta cobrar', money(totalAg(a) - num(a.anticipo))));
   if (a.cliente || a.telCliente) L.push(E('☎️', 'Cliente', [a.cliente, a.telCliente].filter(Boolean).join(' · ')));
@@ -1899,6 +1902,9 @@ function formEvento(id, pre) {
     </div>
     <label class="f"><span>Total cobrado (se calcula solo, lo puedes cambiar)</span><input name="cobrado" type="number" inputmode="decimal" min="0" value="${esc(v.cobrado)}" placeholder="0"></label>
     <div class="row"><label class="f" style="flex:0 0 38%"><span>💵 Dinero extra</span><input name="extra" type="number" inputmode="decimal" min="0" value="${esc(v.extra || '')}" placeholder="0"></label><label class="f"><span>Nota del extra (opcional)</span><input name="extraNota" value="${esc(v.extraNota || '')}" placeholder="Ej. Raite para la gas"></label></div>
+    <div class="row"><label class="f" style="flex:0 0 38%"><span>⏱️ Horas del extra</span><input name="horasExtra" type="number" inputmode="decimal" step="0.5" min="0" value="${esc(v.horasExtra || '')}" placeholder="Opcional"></label>
+      <label class="f"><span>🔈 Sonido del extra</span><div class="seg s4">${SONIDOS.map(k => `<label><input type="radio" name="sonidoExtra" value="${k}" ${v.sonidoExtra === k ? 'checked' : ''}><span>${k}</span></label>`).join('')}</div></label></div>
+    <div class="muted" style="margin:-4px 2px 10px">Si el extra fueron horas de más (ej. 2 h con monitores), ponlas aquí y se suman a las horas del evento.</div>
     <div class="sec">Gastos del evento</div>
     <div class="row">
       <label class="f"><span>⛽ Gasolina</span><input name="gasolina" type="number" inputmode="decimal" min="0" value="${esc(v.gasolina)}" placeholder="0"></label>
@@ -1951,8 +1957,9 @@ function formEvento(id, pre) {
     if (!d.grupo.trim() && !d.lugar.trim()) { toast('Pon al menos el grupo o el evento'); return; }
     if (d.fecha > hoy()) { toast('Ese evento todavía no pasa: agéndalo en la Agenda y regístralo cuando llegue el día'); return; }
     if (!d.sonido) { toast('Escoge cuánto sonido se puso'); return; }
+    if (num(d.horasExtra) && !d.sonidoExtra) { toast('Escoge el sonido de las horas extra'); return; }
     if (!num(d.cobrado)) { toast('Falta lo cobrado'); return; }
-    const mov = { id: d.id || uid(), tipo: 'evento', fecha: d.fecha, grupo: d.grupo.trim(), lugar: d.lugar.trim(), fue: d.fue, sonido: d.sonido, horas: num(d.horas), precioHora: num(d.precioHora), cobrado: num(d.cobrado), extra: num(d.extra), extraNota: (d.extraNota || '').trim(), gasolina: num(d.gasolina), staff: num(d.staff), comida: num(d.comida), otros: num(d.otros), cobro: d.cobro, pago: d.pago, anticipo: num(d.anticipo), anticipoDe: num(d.anticipo) ? d.anticipoDe : '', agendaId: d.agendaId || '', notas: d.notas.trim() };
+    const mov = { id: d.id || uid(), tipo: 'evento', fecha: d.fecha, grupo: d.grupo.trim(), lugar: d.lugar.trim(), fue: d.fue, sonido: d.sonido, horas: num(d.horas), precioHora: num(d.precioHora), cobrado: num(d.cobrado), horasExtra: num(d.horasExtra), sonidoExtra: num(d.horasExtra) ? (d.sonidoExtra || '') : '', extra: num(d.extra), extraNota: (d.extraNota || '').trim(), gasolina: num(d.gasolina), staff: num(d.staff), comida: num(d.comida), otros: num(d.otros), cobro: d.cobro, pago: d.pago, anticipo: num(d.anticipo), anticipoDe: num(d.anticipo) ? d.anticipoDe : '', agendaId: d.agendaId || '', notas: d.notas.trim() };
     if (num(mov.anticipo) > num(mov.cobrado)) { toast('El anticipo no puede ser mayor a lo cobrado'); return; }
     if (m) mov.por = m.por;
     const ok = guardar(mov);
@@ -2063,7 +2070,7 @@ function guardado(m) {
 function detalle(id) {
   const m = movs().find(x => x.id === id); if (!m) return;
   let rows = [['Fecha', fechaLarga(m.fecha)]];
-  if (m.tipo === 'evento') rows.push(['Grupo', m.grupo], ['Evento', m.lugar], ['Fue', nom(m.fue)], ['Sonido', m.sonido || '—'], ['Horas', m.horas], ['Precio/hora', money(num(m.precioHora))], ['Cobrado', money(num(m.cobrado))], ...(num(m.extra) ? [['Dinero extra', money(num(m.extra)) + (m.extraNota ? ' · ' + m.extraNota : '')]] : []), ['Gasolina', money(num(m.gasolina))], ['Staff', money(num(m.staff))], ['Comida/cena', money(num(m.comida))], ['Otros', money(num(m.otros))], ['Ganancia', money(montoMov(m))], ['Dinero lo tiene', nom(m.cobro)], ['Gastos los pagó', nom(m.pago)]); if (num(m.anticipo)) rows.push(['Anticipo', money(num(m.anticipo)) + ' (' + nom(m.anticipoDe) + ')']);
+  if (m.tipo === 'evento') rows.push(['Grupo', m.grupo], ['Evento', m.lugar], ['Fue', nom(m.fue)], ['Sonido', m.sonido || '—'], ['Horas', m.horas], ['Precio/hora', money(num(m.precioHora))], ['Cobrado', money(num(m.cobrado))], ...(num(m.extra) ? [['Dinero extra', (num(m.horasExtra) ? `${num(m.horasExtra)} h${m.sonidoExtra ? ' con ' + m.sonidoExtra : ''} · ` : '') + money(num(m.extra)) + (m.extraNota ? ' · ' + m.extraNota : '')]] : []), ...(num(m.horasExtra) ? [['Horas en total', horasTot(m)]] : []), ['Gasolina', money(num(m.gasolina))], ['Staff', money(num(m.staff))], ['Comida/cena', money(num(m.comida))], ['Otros', money(num(m.otros))], ['Ganancia', money(montoMov(m))], ['Dinero lo tiene', nom(m.cobro)], ['Gastos los pagó', nom(m.pago)]); if (num(m.anticipo)) rows.push(['Anticipo', money(num(m.anticipo)) + ' (' + nom(m.anticipoDe) + ')']);
   else if (m.tipo === 'gasto') rows.push(['Concepto', m.concepto], ['Monto', money(num(m.monto))], ['Lo pagó', nom(m.pago)]);
   else if (m.tipo === 'correccion') { const ref = m.refId && movs().find(x => x.id === m.refId); rows.push(['Motivo', m.concepto], ['Ajuste', (valorCorr(m) >= 0 ? '+' : '') + money(valorCorr(m))], [valorCorr(m) >= 0 ? 'Dinero lo tiene' : 'Lo puso', nom(m.quien)]); if (ref) rows.push(['Corrige a', [ref.grupo || ref.concepto, fechaLarga(ref.fecha)].filter(Boolean).join(' · ')]); }
   else if (m.tipo === 'retiro') rows.push(['Quién sacó', nom(m.quien)], ['Monto', money(num(m.monto))]);
